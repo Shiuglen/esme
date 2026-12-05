@@ -1,10 +1,11 @@
 // Esme v4.1 — Lienzo Vivo de Artefactos: Multi-pestaña, Apuntar y editar (Manipulación Directa),
 // Vista previa | Código | Cambios (diff v1→v2) | Iterar.
 // Iframe aislado sandbox="allow-scripts" (origen opaco), vistaUrl per-nonce o srcDoc CSP script-src 'none' con punto fijo.
-import { Check, Code2, Copy, Crosshair, Download, Eye, GitCompare, Layers, Save, Send, Sparkles, X } from "lucide-react";
+import { Check, Code2, Copy, Crosshair, Download, Eye, GitCompare, Layers, RotateCcw, Save, Send, Sparkles, X, Zap } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArtefactoV4, TemaV4 } from "../cliente-v4";
+import { aplicarParcheQuirurgicoHtmlV4 } from "../parche-quirurgico-artefacto";
 import { crearCanalInspectorV4, validarMensajeInspectorV4, type SeleccionInspectorV4 } from "../puente-inspector-artefacto";
 
 export interface VersionArtefactoV4 {
@@ -174,6 +175,10 @@ export function PanelArtefactoV4({
   const [piezaSel, setPiezaSel] = useState<string>("Todo el artefacto");
   const [seleccionViva, setSeleccionViva] = useState<SeleccionInspectorV4 | null>(null);
   const [instruccionDirecta, setInstruccionDirecta] = useState("");
+  const [parcheTexto, setParcheTexto] = useState("");
+  const [parcheColor, setParcheColor] = useState<string>("");
+  const [parcheEscala, setParcheEscala] = useState<number>(100);
+  const [parcheEstado, setParcheEstado] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const inputDirectaRef = useRef<HTMLInputElement | null>(null);
   const canalRef = useRef<string>(crearCanalInspectorV4());
@@ -197,6 +202,10 @@ export function PanelArtefactoV4({
       const sel = validarMensajeInspectorV4(ev.data, canalRef.current);
       if (!sel) return;
       setSeleccionViva(sel);
+      setParcheTexto(sel.texto);
+      setParcheColor("");
+      setParcheEscala(100);
+      setParcheEstado(null);
       setPiezaSel(`${sel.etiqueta}${sel.selector ? ` [${sel.selector}]` : ""}`);
       setModoApuntar(true);
       inputDirectaRef.current?.focus();
@@ -260,6 +269,24 @@ export function PanelArtefactoV4({
     onAplicarEdicionDirecta(artefacto, piezaSel, inst);
     setInstruccionDirecta("");
     setModoApuntar(false);
+  };
+
+  const aplicarParcheInstantaneo = () => {
+    const res = aplicarParcheQuirurgicoHtmlV4({
+      codigo: verActiva.codigo,
+      tag: seleccionViva?.tag,
+      selector: seleccionViva?.selector,
+      textoActual: seleccionViva?.texto || piezas[0]?.etiqueta,
+      nuevoTexto: parcheTexto.trim() || undefined,
+      colorTexto: parcheColor || undefined,
+      escalaPorcentaje: parcheEscala,
+    });
+    setParcheEstado(res.resumen);
+    if (res.ok) {
+      onGuardarNuevaVersion(res.codigoActualizado);
+      setParcheColor("");
+      setParcheEscala(100);
+    }
   };
 
   return (
@@ -439,9 +466,91 @@ export function PanelArtefactoV4({
               style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
             >
               <Send className="size-3" />
-              <span>Aplicar</span>
+              <span>Con IA</span>
             </button>
           </div>
+
+          {/* Parche quirúrgico instantáneo (0 ms, 0 tokens LLM) sobre HTML/SVG */}
+          {(verActiva.tipo === "html-interactivo" || verActiva.tipo === "svg-diagrama") && (
+            <div
+              data-testid="v4-art-parche-instantaneo"
+              className="v4-hairline flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-2"
+              style={{ backgroundColor: "var(--v4-surface)" }}
+            >
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: "var(--v4-accent-text)" }}>
+                <Zap className="size-3" />
+                <span>Parche 0 ms</span>
+              </span>
+              <input
+                type="text"
+                data-testid="v4-art-parche-texto"
+                aria-label="Nuevo texto quirúrgico"
+                value={parcheTexto}
+                onChange={(e) => setParcheTexto(e.target.value)}
+                placeholder="Texto directo del elemento…"
+                className="v4-hairline min-w-[130px] flex-1 rounded-md border bg-transparent px-2 py-1 text-[11.5px] outline-none"
+                style={{ color: "var(--v4-text)" }}
+              />
+              <div className="flex items-center gap-1">
+                {["#f1f5f9", "#2dd4bf", "#fbbf24", "#f87171"].map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Color ${hex}`}
+                    onClick={() => setParcheColor((c) => (c === hex ? "" : hex))}
+                    className="size-4 rounded-full border"
+                    style={{
+                      backgroundColor: hex,
+                      borderColor: parcheColor === hex ? "var(--v4-accent)" : "rgba(255,255,255,0.25)",
+                      transform: parcheColor === hex ? "scale(1.18)" : undefined,
+                    }}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setParcheEscala((s) => Math.max(80, s - 10))}
+                className="v4-hairline v4-mono rounded border px-1.5 py-0.5 text-[10px]"
+                style={{ color: "var(--v4-text-2)" }}
+              >
+                A−
+              </button>
+              <button
+                type="button"
+                onClick={() => setParcheEscala((s) => Math.min(150, s + 10))}
+                className="v4-hairline v4-mono rounded border px-1.5 py-0.5 text-[10px]"
+                style={{ color: "var(--v4-text-2)" }}
+              >
+                A+
+              </button>
+              <button
+                type="button"
+                data-testid="v4-art-parche-aplicar"
+                onClick={aplicarParcheInstantaneo}
+                className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                style={{ backgroundColor: "var(--v4-accent-soft)", color: "var(--v4-accent-text)" }}
+              >
+                Aplicar 0 ms
+              </button>
+              {verPrevia && (
+                <button
+                  type="button"
+                  data-testid="v4-art-deshacer"
+                  onClick={() => onCambiarVersion(verPrevia.version)}
+                  className="v4-btn v4-hairline inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px]"
+                  style={{ color: "var(--v4-text-2)" }}
+                >
+                  <RotateCcw className="size-3" />
+                  <span>v{verPrevia.version}</span>
+                </button>
+              )}
+              {parcheEstado && (
+                <span data-testid="v4-art-parche-estado" className="v4-mono w-full text-[10.5px]" style={{ color: "var(--v4-ok)" }}>
+                  {parcheEstado}
+                </span>
+              )}
+            </div>
+          )}
         </form>
       )}
 

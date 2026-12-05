@@ -43,6 +43,7 @@ const TEMAS_V4: readonly {
   readonly acento: string;
 }[] = [
   { id: "obsidiana", nombre: "Obsidiana", desc: "Grafito profundo de máxima nitidez nocturna", bg: "#07090C", sidebar: "#0B0E14", surface: "#11161F", acento: "#2DD4BF" },
+  { id: "halftone", nombre: "Halftone", desc: "Microtrama oscura antifatiga para maratones", bg: "#050608", sidebar: "#080A0D", surface: "#0D1015", acento: "#2DD4BF" },
   { id: "piedra", nombre: "Piedra", desc: "Mineral neutro de bajo contraste sostenido", bg: "#131517", sidebar: "#0F1113", surface: "#1B1E22", acento: "#34D399" },
   { id: "papel", nombre: "Alabastro", desc: "Superficie arquitectónica clara para trabajo diurno", bg: "#F7F9FB", sidebar: "#EFF3F7", surface: "#FFFFFF", acento: "#0D9488" },
 ];
@@ -329,9 +330,9 @@ export function ModalAjustesV4({
           {tab === "apariencia" && (
             <div className="space-y-3">
               <p className="text-[12.5px]" style={{ color: "var(--v4-text-2)" }}>
-                Tres superficies calibradas de precisión óptica para sesiones largas sin fatiga.
+                Cuatro superficies calibradas de precisión óptica (incluida microtrama Halftone antifatiga).
               </p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {TEMAS_V4.map((t) => {
                   const sel = tema === t.id;
                   return (

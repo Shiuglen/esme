@@ -28,10 +28,10 @@ import type { ColumnaComparacionV4, EstadoComparacionV4, LadoComparacionV4 } fro
 import type { PestanaAjustesV4 } from "./componentes/ModalAjustesV4";
 import type { ArtefactoPanelV4 } from "./componentes/PanelArtefactoV4";
 
-export type ModoEspacioV4 = "enfoque" | "estudio" | "consejo" | "mapa";
+export type ModoEspacioV4 = "enfoque" | "estudio" | "consejo" | "mapa" | "roam";
 
 const CLAVE_TEMA_V4 = "esme.v4.tema";
-const TEMAS_VALIDOS = new Set<TemaV4>(["obsidiana", "piedra", "papel"]);
+const TEMAS_VALIDOS = new Set<TemaV4>(["obsidiana", "piedra", "papel", "halftone"]);
 
 function leerTemaInicialV4(): TemaV4 {
   try {
@@ -156,7 +156,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
       setVista("chats");
       setCompararActivo(true);
       textareaRef.current?.focus();
-    } else if (modo === "mapa") {
+    } else if (modo === "mapa" || modo === "roam") {
       setVista("chats");
     }
   }, []);
@@ -645,12 +645,22 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     [ejecutarStreamUnico],
   );
 
+  const enviarPromptAlConsejo = useCallback(
+    (texto: string) => {
+      setVista("chats");
+      setModoEspacioEstado("consejo");
+      setCompararActivo(true);
+      void ejecutarComparacion(texto, undefined, true);
+    },
+    [ejecutarComparacion],
+  );
+
   const enviarMensaje = (override?: string) => {
     const limpio = (override ?? borrador).trim();
     if (!limpio && adjuntos.length === 0) return;
     const texto = limpio || `Analiza los archivos adjuntos (${adjuntos.map((a) => a.nombre).join(", ")}).`;
     setVista("chats");
-    if (modoEspacio === "mapa") setModoEspacioEstado("estudio");
+    if (modoEspacio === "mapa" || modoEspacio === "roam") setModoEspacioEstado("estudio");
     if (compararActivo || modoEspacio === "consejo") void ejecutarComparacion(texto, undefined, modoEspacio === "consejo");
     else void ejecutarStreamUnico(texto);
   };
@@ -776,6 +786,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     ejecutarStreamUnico,
     sintetizarComparacion,
     compararMensajeConOtroModelo,
+    enviarPromptAlConsejo,
     enviarMensaje,
   };
 }

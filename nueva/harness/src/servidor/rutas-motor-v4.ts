@@ -16,6 +16,7 @@ import type {
 } from "../motor-real/almacen-conversaciones-v4.js";
 import { esProveedorNubeV4, validarClaveEntradaV4, VERSION_MOTOR_REAL_V4, type BovedaLlavesNubeV4, type EstadoProveedorV4 } from "../motor-real/boveda-llaves-nube.js";
 import { ejecutarTurnoAgenteV4, registrarArtefactoV4, type EventoSseV4 } from "../motor-real/bucle-agente-v4.js";
+import { inspeccionarDestinoRoamV4, obtenerGestorEjecucionesV4 } from "../motor-real/ejecutor-persistente-v4.js";
 import { esModeloApiSeguroV4, probarClaveProveedorV4 } from "../motor-real/streaming-nube-v4.js";
 import type { AlmacenArtefactosVivosV3 } from "../organismo/almacen-artefactos-vivos.js";
 import { CATALOGO_FRONTERA_13_R34, type EstadoConexionModeloV3, type ModeloCentroV3 } from "../organismo/perfiles-modelos-y-suscripciones.js";
@@ -457,6 +458,106 @@ export async function manejarRutasMotorV4(
       return rUpd.ok ? fin(200, { ok: true, memoria: proyectarMemoriaV4(rUpd.memoria) }) : err(/no encontrada/i.test(rUpd.error) ? 404 : 400, rUpd.error);
     }
     return almacenV4.eliminarMemoria(id) ? fin(200, { ok: true, id }) : err(404, "Nota de memoria no encontrada.");
+  }
+
+  // POST /api/v4/roam/inspeccionar (Super-Navegador Espacial anti-SSRF)
+  if (pathname === "/api/v4/roam/inspeccionar") {
+    if (!exigirMetodo(["POST"])) return true;
+    const body = await leerJson();
+    if (!body) return true;
+    const entrada = typeof body.entrada === "string" ? body.entrada : typeof body.url === "string" ? body.url : "";
+    if (!entrada.trim()) return err(400, "Campo 'entrada' o 'url' requerido.");
+    const rRoam = await inspeccionarDestinoRoamV4(entrada, { fetchImpl, tokensOcultos: obtenerTokensOcultos() });
+    return rRoam.ok ? fin(200, { ok: true, sinGpuLocal: true, nodo: rRoam }) : err(400, rRoam.error);
+  }
+
+  // GET / POST /api/v4/ejecuciones (Ejecutor persistente en Faro)
+  const gestorEjec = obtenerGestorEjecucionesV4(almacenV4);
+  if (pathname === "/api/v4/ejecuciones") {
+    if (!exigirMetodo(["GET", "POST"])) return true;
+    if (metodo === "GET") return fin(200, { ok: true, sinGpuLocal: true, ejecuciones: gestorEjec.listar() });
+    const body = await leerJson(MAX_BYTES_JSON_LARGO_V4);
+    if (!body) return true;
+    if (typeof body.mensaje !== "string" || !body.mensaje.trim()) return err(400, "Campo 'mensaje' requerido y no vacío.");
+    const errMod = validarModeloYEsfuerzoV4(body);
+    if (errMod) return err(400, errMod);
+    const lanzada = gestorEjec.iniciar(
+      {
+        ...(typeof body.hiloId === "string" && body.hiloId.trim() ? { hiloId: body.hiloId.trim() } : {}),
+        mensaje: body.mensaje,
+        ...(typeof body.modeloId === "string" && body.modeloId.trim() ? { modeloId: body.modeloId.trim() } : {}),
+        ...(typeof body.esfuerzoId === "string" && body.esfuerzoId.trim() ? { esfuerzoId: body.esfuerzoId.trim() } : {}),
+        ...(typeof body.proyectoId === "string" && body.proyectoId.trim() ? { proyectoId: body.proyectoId.trim() } : {}),
+        ...(typeof body.habilitarWeb === "boolean" ? { habilitarWeb: body.habilitarWeb } : {}),
+        ...(typeof body.soloComparar === "boolean" ? { soloComparar: body.soloComparar } : {}),
+        ...(body.adjuntos !== undefined ? { adjuntos: parsearArchivosAdjuntos(body.adjuntos) } : {}),
+      },
+      { boveda: bovedaLlavesV4, almacen: almacenV4, almacenArtefactos: almacenArtefactosVivos, puenteCasas, fetchImpl, ahora },
+      ejecutarTurnoAgenteV4,
+    );
+    return fin(202, { ok: true, sinGpuLocal: true, ejecucion: lanzada.resumen });
+  }
+
+  // POST /api/v4/ejecuciones/:id/steer (Redirección en vivo sin abortar)
+  const mEjecSteer = /^\/api\/v4\/ejecuciones\/([^/]+)\/steer$/.exec(pathname);
+  if (mEjecSteer) {
+    if (!exigirMetodo(["POST"])) return true;
+    const id = decodificarIdRuta(mEjecSteer[1] ?? "");
+    if (!id) return err(400, "Identificador de ejecución inválido.");
+    const body = await leerJson();
+    if (!body) return true;
+    if (typeof body.instruccion !== "string" || !body.instruccion.trim()) return err(400, "Campo 'instruccion' requerido.");
+    const rSt = gestorEjec.inyectarSteer(id, body.instruccion, obtenerTokensOcultos());
+    return rSt.ok ? fin(200, { ok: true, sinGpuLocal: true, pendientes: rSt.pendientes, ejecucion: rSt.resumen }) : err(/no encontrada/i.test(rSt.error) ? 404 : 400, rSt.error);
+  }
+
+  // POST /api/v4/ejecuciones/:id/detener
+  const mEjecDet = /^\/api\/v4\/ejecuciones\/([^/]+)\/detener$/.exec(pathname);
+  if (mEjecDet) {
+    if (!exigirMetodo(["POST"])) return true;
+    const id = decodificarIdRuta(mEjecDet[1] ?? "");
+    if (!id) return err(400, "Identificador de ejecución inválido.");
+    const rDet = gestorEjec.detener(id);
+    return rDet.ok ? fin(200, { ok: true, sinGpuLocal: true, ejecucion: rDet.resumen }) : err(404, rDet.error);
+  }
+
+  // GET /api/v4/ejecuciones/:id/stream?desde=N (Reconexión SSE sin abortar el job en Faro al cerrar cliente)
+  const mEjecStream = /^\/api\/v4\/ejecuciones\/([^/]+)\/stream$/.exec(pathname);
+  if (mEjecStream) {
+    if (!exigirMetodo(["GET"])) return true;
+    const id = decodificarIdRuta(mEjecStream[1] ?? "");
+    if (!id) return err(400, "Identificador de ejecución inválido.");
+    const desde = Number(parsedUrl.searchParams.get("desde") ?? "0") || 0;
+    const actual = gestorEjec.obtener(id);
+    if (!actual) return err(404, "Ejecución no encontrada.");
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.flushHeaders?.();
+    await new Promise<void>((resolve) => {
+      let terminado = false;
+      const cerrar = () => {
+        if (terminado) return;
+        terminado = true;
+        susc.ok && susc.cancelar();
+        res.off("close", cerrar);
+        if (!res.writableEnded) res.end();
+        resolve();
+      };
+      const susc = gestorEjec.suscribir(id, desde, (evNum) => {
+        if (res.writableEnded || res.destroyed) { cerrar(); return; }
+        const datos = evNum.evento.evento === "artefacto" ? { artefacto: proyectarArtefactoV4(evNum.evento.datos.artefacto) } : evNum.evento.datos;
+        res.write(`id: ${evNum.seq}\nevent: ${evNum.evento.evento}\ndata: ${JSON.stringify(redactarProfundoV4(datos, obtenerTokensOcultos()))}\n\n`);
+        if (evNum.evento.evento === "fin") cerrar();
+      });
+      if (!susc.ok || susc.yaTerminada) { cerrar(); return; }
+      res.on("close", cerrar);
+    });
+    return true;
   }
 
   // POST /api/v4/chat/stream (SSE Agéntico Real + AbortController)

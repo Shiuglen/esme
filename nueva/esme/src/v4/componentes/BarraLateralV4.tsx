@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import type React from "react";
@@ -35,6 +36,7 @@ export interface PropsBarraLateralV4 {
   readonly onEliminarHilo: (id: string) => void;
   readonly onBusquedaChange: (q: string) => void;
   readonly onAbrirAjustes: () => void;
+  readonly onAbrirEsmeId?: () => void;
 }
 
 function clasificarGrupoFecha(iso: string, ahoraMs: number): "Hoy" | "Ayer" | "Anteriores" {
@@ -64,6 +66,7 @@ export function BarraLateralV4({
   onEliminarHilo,
   onBusquedaChange,
   onAbrirAjustes,
+  onAbrirEsmeId,
 }: PropsBarraLateralV4): React.JSX.Element | null {
   const grupos = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -270,26 +273,41 @@ export function BarraLateralV4({
         )}
       </div>
 
-      {/* 1 sola fila limpia al pie: Ajustes + estado real de conexión */}
+      {/* Pie limpio: Ajustes + Credencial Soberana Esme ID con estado AZARK */}
       <div className="v4-hairline flex items-center justify-between gap-2 border-t px-3 py-2.5">
         <button
           type="button"
           data-testid="v4-abrir-ajustes"
           onClick={onAbrirAjustes}
-          className="v4-btn inline-flex items-center gap-2 rounded-lg px-2 py-1 text-[12.5px] font-medium"
+          className="v4-btn inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium"
           style={{ color: "var(--v4-text-2)" }}
         >
           <Settings className="size-3.5" />
           <span>Ajustes</span>
         </button>
-        <span
-          data-testid="v4-estado-conexion"
-          className="inline-flex items-center gap-1.5 text-[11px]"
-          style={{ color: "var(--v4-text-3)" }}
-        >
-          <span className="size-1.5 rounded-full" style={{ backgroundColor: estadoColor }} />
-          <span>{estadoTexto}</span>
-        </span>
+        {onAbrirEsmeId ? (
+          <button
+            type="button"
+            data-testid="v4-abrir-esme-id"
+            onClick={onAbrirEsmeId}
+            title="Abrir credencial soberana Esme ID"
+            className="v4-btn v4-hairline inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium"
+            style={{ backgroundColor: "var(--v4-surface)", color: "var(--v4-text-2)" }}
+          >
+            <span className="size-1.5 rounded-full" style={{ backgroundColor: estadoColor }} />
+            <ShieldCheck className="size-3" style={{ color: "var(--v4-accent)" }} />
+            <span data-testid="v4-estado-conexion">{estadoTexto}</span>
+          </button>
+        ) : (
+          <span
+            data-testid="v4-estado-conexion"
+            className="inline-flex items-center gap-1.5 text-[11px]"
+            style={{ color: "var(--v4-text-3)" }}
+          >
+            <span className="size-1.5 rounded-full" style={{ backgroundColor: estadoColor }} />
+            <span>{estadoTexto}</span>
+          </span>
+        )}
       </div>
     </aside>
   );
