@@ -4,7 +4,7 @@ Una línea normal.
 
 ## Deploy
 
-El deploy de ProyectoPrivado va al servidor.
+El deploy de ProjectOmega va al servidor.
 
 ## Otra
 

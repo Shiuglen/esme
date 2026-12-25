@@ -18,7 +18,7 @@ def test_recall_desde_la_terminal(tmp_path):
     from daimon.home import Home
     from daimon.ingest import Event
     h = Home(home)
-    h.add([Event("id1", "Usuario usa el Taller para revisar la Prueba 0", "t", "note", "2026-10-01T10:00:00Z", 0.8)])
+    h.add([Event("id1", "Elena usa el Taller para revisar la Prueba 0", "t", "note", "2026-10-01T10:00:00Z", 0.8)])
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         main(["recall", "--home", str(home), "Taller"])

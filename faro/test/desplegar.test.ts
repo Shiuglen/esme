@@ -67,7 +67,7 @@ describe('la línea de órdenes del servidor', () => {
       '',
     ].join('\n'))
 
-    const r = spawnSync('/bin/bash', [envoltorio(dir, node), 'comprobar', '--correo', 'usuario@ejemplo.com'], { env: { PATH: join(dir, 'bin'), HOME: dir }, encoding: 'utf8' })
+    const r = spawnSync('/bin/bash', [envoltorio(dir, node), 'comprobar', '--correo', 'eva@example.com'], { env: { PATH: join(dir, 'bin'), HOME: dir }, encoding: 'utf8' })
     expect(r.status, r.stderr).toBe(0)
 
     const argumentos = readdirSync(espias).map((f) => readFileSync(join(espias, f), 'utf8')).join('\n')
@@ -80,7 +80,7 @@ describe('la línea de órdenes del servidor', () => {
     expect(entorno).toEqual(expect.arrayContaining(['FARO_DATOS=/srv/esme-faro', 'FARO_PUERTO=8787', 'FARO_PROXY_CONFIABLE=1']))
     // Y sus argumentos son los de la orden, nada más.
     const delNode = readdirSync(espias).filter((f) => f.startsWith('node.')).map((f) => readFileSync(join(espias, f), 'utf8').trim().split('\n'))
-    expect(delNode).toEqual([['--disable-warning=ExperimentalWarning', '/opt/esme-faro/app/src/cli.ts', 'comprobar', '--correo', 'usuario@ejemplo.com']])
+    expect(delNode).toEqual([['--disable-warning=ExperimentalWarning', '/opt/esme-faro/app/src/cli.ts', 'comprobar', '--correo', 'eva@example.com']])
   })
 })
 
@@ -207,8 +207,8 @@ describe.skipIf(!process.env.FARO_CADDY)('con un Caddy de verdad (FARO_CADDY)', 
     const registro = await conCaddy(caddyfile, dominio, async (pedir) => {
       expect((await pedir('/entrar/correo', { ...form({ correo: 'ana@ejemplo.com' }), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://localhost:8787' } })).status).toBe(303)
       const enlace = f.enlacePara('ana@ejemplo.com')!.searchParams.get('t')!
-      const operador = crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
-      expect(await invitar(f.ctx, { correo: 'bea@ejemplo.com', papel: 'equipo' }, operador, null)).toMatchObject({ ok: true })
+      const eva = crearCreador(f.ctx, 'eva@example.com', 'Eva')
+      expect(await invitar(f.ctx, { correo: 'bea@ejemplo.com', papel: 'equipo' }, eva, null)).toMatchObject({ ok: true })
       const invitacion = f.cartero.buzon.at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
       secretos.push(enlace, invitacion)
       expect((await pedir(`/entrar/enlace?t=${enlace}`)).status).toBe(200)
@@ -266,8 +266,8 @@ describe.skipIf(!process.env.FARO_CADDY)('con un Caddy de verdad (FARO_CADDY)', 
       const enlace = f.enlacePara('ana@ejemplo.com')!.searchParams.get('t')!
       secretos.push(enlace)
       expect((await pedir(`/entrar/enlace?t=${enlace}`, { headers: { referer: `${base}/entrar/enlace?t=${enlace}` } })).status).toBe(200)
-      const operador = crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
-      expect(await invitar(f.ctx, { correo: 'bea@ejemplo.com', papel: 'equipo' }, operador, null)).toMatchObject({ ok: true })
+      const eva = crearCreador(f.ctx, 'eva@example.com', 'Eva')
+      expect(await invitar(f.ctx, { correo: 'bea@ejemplo.com', papel: 'equipo' }, eva, null)).toMatchObject({ ok: true })
       const invitacion = f.cartero.buzon.at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
       secretos.push(invitacion)
       expect((await pedir(`/invitacion/${invitacion}`)).status).toBe(200)

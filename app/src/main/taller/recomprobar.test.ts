@@ -30,7 +30,7 @@ describe('qué orden se vuelve a correr', () => {
   })
 
   it('si un cd de delante sale de la copia, no la corre: ni en tu disco ni en otro sitio de la copia', () => {
-    for (const cd of ['cd /', 'cd /home/operador/proyecto', 'cd ~/proyecto', 'cd ..', 'cd app/../..', 'cd ../otra', 'cd C:\\proyecto', 'cd ".."', "cd '../x'"])
+    for (const cd of ['cd /', 'cd /home/usuario/proyecto', 'cd ~/proyecto', 'cd ..', 'cd app/../..', 'cd ../otra', 'cd C:\\proyecto', 'cd ".."', "cd '../x'"])
       expect(ordenParaRecomprobar(de(`${cd} && npm test | tail`)), cd).toBeNull()
   })
 

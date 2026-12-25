@@ -5,11 +5,11 @@ import { planificar } from './plan'
 import { desdePlantilla, huecos, juntarPlantillas, PLANTILLAS_CASA, validarPlantilla, type PlantillaProyecto } from './plantillas'
 import { reducir } from './reductor'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 const leidos = (evs: EventoProyecto[]): EventoLeido[] => evs.map((e, n) => ({ ...e, n, ts: 1000 + n }))
 const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto =>
-  ({ tipo: 'proyecto', id: 'p', nombre: 'Esme Proyectos', objetivo: 'Que Esme orqueste proyectos', reglas: ['Pruebas primero'], por: OPERADOR, ...x })
-const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id} entero`, por: OPERADOR, ...x })
+  ({ tipo: 'proyecto', id: 'p', nombre: 'Esme Proyectos', objetivo: 'Que Esme orqueste proyectos', reglas: ['Pruebas primero'], por: ANA, ...x })
+const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id} entero`, por: ANA, ...x })
 const estado = (h: string, e: EstadoHilo): EventoProyecto => ({ tipo: 'hilo-estado', hilo: h, estado: e })
 const proyecto = (...evs: EventoProyecto[]) => reducir(leidos(evs))!
 
@@ -18,8 +18,8 @@ describe('lo que recibe un hilo', () => {
     hilo('juntar', { dependeDe: ['nucleo'] }), estado('nucleo', 'hecho'), estado('vista', 'trabajando'),
     { tipo: 'ficheros', hilo: 'nucleo', rutas: ['app/src/main/proyectos/plan.ts'] },
     { tipo: 'resultado', hilo: 'nucleo', resultado: { tipo: 'commit', ref: 'abc123', titulo: 'el plan' } },
-    { tipo: 'nota', tema: 'estilo', texto: 'Nombres en español', autor: OPERADOR },
-    { tipo: 'nota', tema: 'pruebas', texto: 'Corre vitest con el entorno limpio', autor: OPERADOR })
+    { tipo: 'nota', tema: 'estilo', texto: 'Nombres en español', autor: ANA },
+    { tipo: 'nota', tema: 'pruebas', texto: 'Corre vitest con el entorno limpio', autor: ANA })
 
   it('sabe para qué es el proyecto, sus reglas, qué le toca, qué le dejaron y quién más trabaja', () => {
     const t = encargoDeHilo(e, 'juntar')
@@ -41,7 +41,7 @@ describe('lo que recibe un hilo', () => {
   })
   it('si no cabe, se van primero las notas más viejas; el encargo nunca se recorta', () => {
     const grande = proyecto(nace(), hilo('a', { encargo: 'E'.repeat(500) }),
-      ...Array.from({ length: 30 }, (_, i): EventoProyecto => ({ tipo: 'nota', tema: `tema-${i}`, texto: 'x'.repeat(80), autor: OPERADOR })))
+      ...Array.from({ length: 30 }, (_, i): EventoProyecto => ({ tipo: 'nota', tema: `tema-${i}`, texto: 'x'.repeat(80), autor: ANA })))
     const t = encargoDeHilo(grande, 'a', { maxCaracteres: 1500 })
     expect(t.length).toBeLessThanOrEqual(1500)
     expect(t).toContain('E'.repeat(500))
@@ -56,15 +56,15 @@ describe('lo que recibe un hilo', () => {
   })
   it('lo que le dijeron a él (tú o la coordinadora) va con su parte, y lo dicho a otro hilo no', () => {
     const x = proyecto(nace(), hilo('a'), hilo('b'),
-      { tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { hilo: 'a' }, texto: 'Usa el verde de la piel' },
+      { tipo: 'mensaje', id: 'm1', por: ANA, a: { hilo: 'a' }, texto: 'Usa el verde de la piel' },
       { tipo: 'mensaje', id: 'm2', por: { tipo: 'coordinadora' }, a: { hilo: 'a' }, texto: 'Mira primero plan.ts' },
-      { tipo: 'mensaje', id: 'm3', por: OPERADOR, a: { hilo: 'b' }, texto: 'Esto es para b' },
-      { tipo: 'mensaje', id: 'm4', por: OPERADOR, a: { proyecto: true }, texto: 'Esto es para todos' })
+      { tipo: 'mensaje', id: 'm3', por: ANA, a: { hilo: 'b' }, texto: 'Esto es para b' },
+      { tipo: 'mensaje', id: 'm4', por: ANA, a: { proyecto: true }, texto: 'Esto es para todos' })
     const t = encargoDeHilo(x, 'a', { maxCaracteres: 10 })   // aunque no quepa: es parte del encargo
-    expect(t).toContain('## Lo que te dijeron\n- operador: Usa el verde de la piel\n- la coordinadora: Mira primero plan.ts')
+    expect(t).toContain('## Lo que te dijeron\n- ana: Usa el verde de la piel\n- la coordinadora: Mira primero plan.ts')
     expect(t).not.toContain('Esto es para b')
     expect(t).not.toContain('Esto es para todos')
-    expect(encargoDeHilo(x, 'b')).toContain('- operador: Esto es para b')
+    expect(encargoDeHilo(x, 'b')).toContain('- ana: Esto es para b')
     expect(encargoDeHilo(proyecto(nace(), hilo('a')), 'a')).not.toContain('Lo que te dijeron')
   })
   it('un hilo que no existe es un error, no un encargo vacío', () => {
@@ -84,9 +84,9 @@ describe('las plantillas', () => {
   it('crear un proyecto desde una plantilla da un proyecto con sus hilos y su plan', () => {
     const p = PLANTILLAS_CASA.find((x) => x.id === 'funcion-nueva')!
     expect(huecos(p)).toEqual(['la función'])
-    const evs = desdePlantilla(p, { id: 'p1', carpetas: ['/home/operador/Daimon'], por: OPERADOR, valores: { 'la función': 'la exportación a PDF' } })
+    const evs = desdePlantilla(p, { id: 'p1', carpetas: ['/home/usuario/esme'], por: ANA, valores: { 'la función': 'la exportación a PDF' } })
     const e = reducir(leidos(evs))!
-    expect(e.proyecto).toMatchObject({ id: 'p1', objetivo: 'Que la exportación a PDF funcione de punta a punta, con sus pruebas', plantilla: 'funcion-nueva@1', carpetas: ['/home/operador/Daimon'] })
+    expect(e.proyecto).toMatchObject({ id: 'p1', objetivo: 'Que la exportación a PDF funcione de punta a punta, con sus pruebas', plantilla: 'funcion-nueva@1', carpetas: ['/home/usuario/esme'] })
     expect(e.orden).toEqual(['entender', 'disenar', 'nucleo', 'interfaz', 'revisar'])
     expect(e.hilos.nucleo.encargo).toContain('la exportación a PDF')
     expect(e.ignorados).toBe(0)
@@ -95,13 +95,13 @@ describe('las plantillas', () => {
   })
   it('investigar a lo ancho arranca a todos los lectores a la vez', () => {
     const p = PLANTILLAS_CASA.find((x) => x.id === 'investigar-a-lo-ancho')!
-    const e = reducir(leidos(desdePlantilla(p, { id: 'p2', carpetas: [], por: OPERADOR })))!
+    const e = reducir(leidos(desdePlantilla(p, { id: 'p2', carpetas: [], por: ANA })))!
     expect(planificar(e).arrancar).toEqual(['codigo', 'web', 'competencia'])
   })
   it('una plantilla rota no crea nada, y dice por qué', () => {
     const mala = { ...PLANTILLAS_CASA[1], hilos: [{ id: 'b', titulo: 'B', encargo: 'Haz B con todo el detalle', dependeDe: ['a'] }, { id: 'a', titulo: 'A', encargo: 'corto' }] }
     expect(validarPlantilla(mala)).toEqual(['el hilo «b» depende de «a», que no va antes que él', 'el hilo «a» necesita título y un encargo de más de 20 letras'])
-    expect(() => desdePlantilla(mala, { id: 'x', carpetas: [], por: OPERADOR })).toThrow(/no vale/)
+    expect(() => desdePlantilla(mala, { id: 'x', carpetas: [], por: ANA })).toThrow(/no vale/)
     const h = { id: 'a', titulo: 'A', encargo: 'Haz A con todo el detalle' }
     expect(validarPlantilla({ ...PLANTILLAS_CASA[0], hilos: [h, h] })).toEqual(['el hilo «a» está dos veces'])
     expect(validarPlantilla({ ...PLANTILLAS_CASA[0], cupo: 99, autonomia: 'loca' as 'pregunta', id: 'Mal Id' })).toHaveLength(3)

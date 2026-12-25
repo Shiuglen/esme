@@ -10,8 +10,8 @@ afterEach(() => { vi.restoreAllMocks() })
 describe('el registro de errores del Faro', () => {
   it('si algo falla al abrir una invitación, la ruta sale sin el token', async () => {
     const f = montar()
-    const operador = crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
-    expect(await invitar(f.ctx, { correo: 'bea@ejemplo.com', papel: 'equipo' }, operador, null)).toMatchObject({ ok: true })
+    const eva = crearCreador(f.ctx, 'eva@example.com', 'Eva')
+    expect(await invitar(f.ctx, { correo: 'bea@ejemplo.com', papel: 'equipo' }, eva, null)).toMatchObject({ ok: true })
     const token = f.cartero.buzon.at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
     const escrito: string[] = []
     vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => { escrito.push(a.map(String).join(' ')) })

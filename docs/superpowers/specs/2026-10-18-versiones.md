@@ -3,7 +3,7 @@
 **Qué pidió el creador:** que al final Esme se pueda instalar en todos los sistemas (Linux, Windows, macOS; iOS con xtool más adelante), sin límites.
 
 ## Qué hay que resolver
-Hoy Esme solo funciona en el equipo del creador: busca el cerebro en `~/Daimon/.venv` y la memoria en `~/Daimon/data/mente_v2`.
+En desarrollo, la app busca el cerebro en `.venv` y la memoria en `data/` del repositorio local.
 Una versión instalable tiene que llevar **todo dentro**: la app (Electron) y el cerebro (Python con sus paquetes).
 
 ## Decisiones
@@ -17,11 +17,11 @@ Una versión instalable tiene que llevar **todo dentro**: la app (Electron) y el
    carpeta de datos. El instalador pesa menos y la voz sigue siendo local.
 4. **Empaquetado con electron-builder**: Linux AppImage y .deb; Windows instalador NSIS; macOS .dmg (arm64 y x64).
    Sin firmar al principio (Windows avisará con SmartScreen; macOS pedirá «Abrir de todos modos»); firmar después.
-5. **Compilar en cada sistema con GitHub Actions** (repo privado `Shiuglen/esme`): una matriz Linux / Windows / macOS
+5. **Compilar en cada sistema con GitHub Actions** (`Shiuglen/esme`): una matriz Linux / Windows / macOS
    que deja los instaladores como artefactos. En local se compila Linux.
 
 ## Orden
-1. `rutas.ts` + cerebro empaquetado + AppImage de Linux que arranca en limpio (sin `~/Daimon`). *(ahora)*
+1. `rutas.ts` + cerebro empaquetado + AppImage de Linux que arranca en limpio (sin rutas de desarrollo). *(ahora)*
 2. Windows y macOS en GitHub Actions.
 3. Actualizaciones automáticas (electron-updater) y firma.
 4. iOS (xtool): Esme como compañera del escritorio, no como copia entera.

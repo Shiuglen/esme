@@ -124,7 +124,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
     <div className={cn('grid gap-1.5', !props.comoPagina && 'border-t border-linea p-3')}>
       {props.brain && <TraerHistorial onChanged={() => { setVuelta((v) => v + 1); props.onChanged() }} />}
       <div className="flex gap-2">
-        <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void absorber() }} placeholder="Añade una carpeta: ~/notas"
+        <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void absorber() }} placeholder="Añade una carpeta: ~/Documentos/Obsidian"
           aria-label="Carpeta o fichero que añadir a la memoria" className="h-9 min-w-0 flex-1 rounded-full border border-linea bg-s1/60 px-3.5 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
         <button type="button" onClick={() => void absorber()} disabled={!path.trim()} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[12.5px] font-medium text-sobre-acento disabled:opacity-40"><Upload className="size-3.5" />{vocablo('anadirAMemoria')}</button>
       </div>

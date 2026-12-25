@@ -17,7 +17,7 @@ import {
 
 const BASE_TMP = "/tmp/esme-swarm-mente-r2";
 const RAIZ_WORKTREE = resolve(process.cwd(), "../..");
-const PYTHON_VENV = "/home/usuario/esme/.venv/bin/python";
+const PYTHON_VENV = process.env.ESME_PYTHON ?? join(RAIZ_WORKTREE, ".venv", "bin", "python");
 const CARPETAS_CREADAS: string[] = [];
 
 function crearCarpetaTmp(prefijo: string): string {

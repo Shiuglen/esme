@@ -2,7 +2,19 @@
   "name": "esme-faro",
   "version": "0.1.0",
   "private": true,
-  "description": "El Faro de Esme: cuentas, dispositivos, canales y versiones firmadas",
+  "license": "MIT",
+  "description": "Esme Faro — Accounts, devices, release channels, and signed releases server",
+  "author": {
+    "name": "Shiuglen",
+    "url": "https://github.com/Shiuglen"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Shiuglen/esme.git",
+    "directory": "faro"
+  },
+  "bugs": "https://github.com/Shiuglen/esme/issues",
+  "homepage": "https://github.com/Shiuglen/esme",
   "type": "module",
   "engines": {
     "node": ">=22.18"

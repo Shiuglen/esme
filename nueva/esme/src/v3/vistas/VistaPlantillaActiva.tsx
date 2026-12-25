@@ -1687,7 +1687,7 @@ export function VistaPlantillaActiva({
       )}
 
       {/* ========================================================================
-          ARQUITECTURA 4: `mesa-operativa` (Consola espacial tipo Deska)
+          ARQUITECTURA 4: `mesa-operativa` (Consola espacial de operaciones)
          ======================================================================== */}
       {disposicion === "mesa-operativa" && (
         <main

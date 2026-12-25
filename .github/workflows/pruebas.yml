@@ -1,21 +1,21 @@
 name: pruebas
 
-# La puerta de la base: nada entra en prueba0-fase1 sin pasar por aquí.
+# La puerta de la base: nada entra en main sin pasar por aquí.
 # Cuatro trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
 #   · app: los tipos (tsc) y las pruebas (vitest) de la app de escritorio.
 #   · arranque: empaqueta la app como la instala la gente y la arranca de verdad (la prueba de humo).
 #   · cerebro: las pruebas (pytest) de la mente en Python, con la Lente de verdad.
 #   · cerebro-windows: el cerebro instalado y arrancado en Windows, como lo arranca la app.
-# En una PR, cada trabajo corre solo si la PR toca lo suyo (`cambios`, regla en .github/scripts/cambios.py): el 13-nov
-# se acabaron los 2.000 minutos gratis del mes con los cuatro trabajos en cada PR, aunque solo cambiara el diario.
-# Un trabajo saltado cuenta como pasado para GitHub. En la base (push) y a mano corre todo.
+# En una PR, cada trabajo corre solo si la PR toca lo suyo (`cambios`, regla en .github/scripts/cambios.py).
+# Un trabajo saltado cuenta como pasado para GitHub. En main (push) y a mano corre todo.
 # Para que bloquee de verdad hay que marcarla como obligatoria en GitHub:
-#   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app, arranque, cerebro y cerebro-windows.
+#   Settings › Branches › main › «Require status checks to pass» › app, arranque, cerebro y cerebro-windows.
 
 on:
   pull_request:
+    branches: [main]
   push:
-    branches: [prueba0-fase1]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: .github/scripts
+          persist-credentials: false
       - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,7 +49,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           if [ "$EVENTO" = pull_request ] && ficheros=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename'); then
-            echo "$ficheros" | python3 .github/scripts/cambios.py | tee -a "$GITHUB_OUTPUT"
+            printf '%s\n' "$ficheros" | python3 .github/scripts/cambios.py | tee -a "$GITHUB_OUTPUT"
           else
             printf 'app=true\ncerebro=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
@@ -58,11 +59,15 @@ jobs:
     if: needs.cambios.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -75,19 +80,22 @@ jobs:
       - name: pruebas
         run: npx vitest run
 
-  # La prueba de humo (scripts/humo.mjs). El 7-nov-2026 la app instalada no abría por tres fallos que ninguna prueba veía
-  # (un módulo que el paquete dejaba fuera, el llavero de Linux y un diálogo de error que la congelaba): las pruebas
-  # unitarias corren con node_modules entero y sin Electron de verdad. Esto arranca el paquete, con un HOME vacío.
+  # La prueba de humo (scripts/humo.mjs): arranca el paquete real de Electron con un HOME vacío,
+  # porque las pruebas unitarias corren con node_modules entero y sin el proceso empaquetado.
   arranque:
     needs: cambios
     if: needs.cambios.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -132,8 +140,12 @@ jobs:
     if: needs.cambios.outputs.cerebro == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -156,15 +168,18 @@ jobs:
       - name: pruebas
         run: python -m pytest -q
 
-  # El cerebro en Windows. Hasta el 8-nov-2026 no arrancaba nunca allí (importaba `fcntl`, que solo existe en Unix), y
-  # nadie lo veía porque todas las pruebas corrían en Linux. Esto lo instala en un Windows de verdad y lo arranca como la app.
+  # El cerebro en Windows: lo instala en un Windows real y comprueba el cerrojo y el arranque como lo lanza la app.
   cerebro-windows:
     needs: cambios
     if: needs.cambios.outputs.cerebro == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'

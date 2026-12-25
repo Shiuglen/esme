@@ -10,12 +10,12 @@ import { Director, type Despertar } from './director'
 import { TallerFalso } from './fixtures/taller-falso'
 import type { EventoProyecto } from './modelo'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto =>
-  ({ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'Una página de proyectos', carpetas: ['/home/operador/Daimon'], por: OPERADOR, ...x })
-const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: OPERADOR, ...x })
+  ({ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'Una página de proyectos', carpetas: ['/home/usuario/esme'], por: ANA, ...x })
+const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: ANA, ...x })
 let nm = 0
-const escribes = (texto: string): EventoProyecto => ({ tipo: 'mensaje', id: `j${++nm}`, por: OPERADOR, a: { proyecto: true }, texto })
+const escribes = (texto: string): EventoProyecto => ({ tipo: 'mensaje', id: `j${++nm}`, por: ANA, a: { proyecto: true }, texto })
 
 // Lo que contesta un modelo: herramientas a llamar, o texto. Cada paso gasta 100 de entrada y 20 de salida.
 const uso = { inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 20, text: 20, reasoning: 0 } }
@@ -84,9 +84,9 @@ describe('la coordinadora', () => {
     const [da, db] = Object.values(e.decisiones)
     expect(da).toMatchObject({ pregunta: '¿Arranco «A»?', hilo: 'a', bloquea: true, recomendada: 0 })
     expect(lePidieron(modelos['openrouter/a'], 1)).toContain('Espera a que la persona diga que sí.')
-    e = director.hacer('p1', [{ tipo: 'decidido', decision: da.id, elegida: 1, quien: OPERADOR }])
+    e = director.hacer('p1', [{ tipo: 'decidido', decision: da.id, elegida: 1, quien: ANA }])
     expect(e.hilos.a).toMatchObject({ estado: 'parado', motivo: 'dijiste que no' })
-    director.hacer('p1', [{ tipo: 'decidido', decision: db.id, elegida: 0, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: db.id, elegida: 0, quien: ANA }])
     await new Promise((r) => setTimeout(r, 0))
     expect(taller.lanzadas.map((l) => l.titulo)).toEqual(['B'])
   })
@@ -156,7 +156,7 @@ describe('la coordinadora', () => {
     const nombres = (n: number) => (modelos['openrouter/a'].doGenerateCalls[n].tools ?? []).map((t) => t.name)
     expect(nombres(0)).not.toContain('traer_hilo')
     expect(nombres(0)).toEqual(expect.arrayContaining(['crear_hilo', 'decir_a_hilo', 'preguntar', 'anotar', 'parar_hilo', 'reintentar_hilo', 'ajustar', 'cerrar']))
-    director.hacer('p1', [{ tipo: 'ajuste', cambios: { autonomia: 'manos-libres' }, por: OPERADOR }, escribes('trae lo que esté listo')])
+    director.hacer('p1', [{ tipo: 'ajuste', cambios: { autonomia: 'manos-libres' }, por: ANA }, escribes('trae lo que esté listo')])
     await deja()
     expect(nombres(1)).toContain('traer_hilo')
   })
@@ -249,7 +249,7 @@ describe('la coordinadora', () => {
     await deja()
     const m = modelos['openrouter/a']
     const antes = m.doGenerateCalls.length
-    director.hacer('p1', [{ tipo: 'ajuste', cambios: { estado: 'pausado' }, por: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'ajuste', cambios: { estado: 'pausado' }, por: ANA }])
     coord.despertar('p1', { tipo: 'hilo', hilo: 'a', estado: 'fallido' })
     await deja()
     expect(m.doGenerateCalls).toHaveLength(antes)

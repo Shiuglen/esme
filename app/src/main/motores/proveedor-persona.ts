@@ -1,5 +1,5 @@
-// Lo que la persona elige y ve: proveedores y suscripciones, nunca CLIs. operador (9-nov): «nosotros somos harness … al
-// elegir no elegirán los cli ni nada, lo que elegirán son los proveedores o suscripciones». Esme es el harness: quien
+// Lo que la persona elige y ve: proveedores y suscripciones, nunca CLIs. Esme es el harness: quien
+// elige no escoge programas CLI sino proveedores o suscripciones. Esme es quien
 // paga Claude ve «Claude · tu suscripción» y Esme lanza por debajo el binario oficial (claude); quien pega una clave de
 // OpenRouter ve «OpenRouter · tu clave» y trabaja el motor propio. El id del motor sigue mandando por dentro (relevo,
 // preferido, registro); esto solo traduce. Puro y sin dependencias de Node: lo usan main y el renderer.

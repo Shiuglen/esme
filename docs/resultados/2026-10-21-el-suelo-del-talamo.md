@@ -1,7 +1,7 @@
 # El corte que se comía el contexto: el suelo del tálamo (2026-10-21)
 
-> Taller `taller-01`, tarde. La Palanca 6 (el espejo) tenía un techo que no era del espejo: era
-> del tálamo. **El banco del espejo subió de 0,9206 a 1,0000 sin tocar el espejo.**
+> Análisis del corte adaptativo del tálamo: añadir un suelo mínimo de candidatos (`min_candidatos`)
+> evitó que saltos bruscos de puntuación dejaran vacío el contexto y elevó el banco de 0,9206 a **1,0000**.
 
 ## 0. Qué se pregunta
 

@@ -30,7 +30,7 @@ describe('a qué agente va un encargo sin elegir', () => {
   })
 })
 
-// 8-nov (decidido con operador): con Claude Code dentro, la barra de Oficio mandó la tarea a OpenCode con un modelo gratis.
+// Con Claude Code dentro, antes la barra de Oficio mandaba la tarea a OpenCode con un modelo gratis.
 // La suscripción ya está pagada: va primero en todo lo que encarga sin elegir (Oficio, la bienvenida, el lanzador…).
 describe('la suscripción va primero', () => {
   const ahora = 10 * 3600_000

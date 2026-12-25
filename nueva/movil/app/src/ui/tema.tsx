@@ -1,4 +1,4 @@
-// Colores y medidas. Un solo color vivo (`vivo`): solo para «te necesita» y el veredicto. Todo lo demás, tinta y papel.
+// Colores y medidas. Un solo color vivo (`vivo`): SOLO para lo que decide tu dedo (Permitir, Aplicar). Todo lo demás, tinta y papel.
 import { createContext, useContext, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 

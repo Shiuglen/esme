@@ -93,7 +93,7 @@ export async function sesionRemota(o: { clase: 'ssh' | 'nube'; canal: Canal; cop
         + `exec timeout -s KILL ${Math.max(1, Math.ceil(plazoMs / 1000))} sh -c ${citar(orden)}`
       const t0 = Date.now()
       const r = await canal.correr(script, { plazoMs: plazoMs + 15_000, ...(x.senal ?? copia.senal ? { senal: x.senal ?? copia.senal } : {}) })
-      const tiempo = (r.codigo === 124 || r.codigo === 137) && Date.now() - t0 >= plazoMs - 1000
+      const tiempo = (r.codigo === 137 || r.codigo === 124) && Date.now() - t0 >= plazoMs - 1000
       let salida = r.salida
       if (r.codigo === 255 && r.error && o.clase === 'ssh') salida += `\n${canal.explicar?.(r.error) ?? r.error}`
       // lo que haya hecho la orden (también si falló o se cortó) vuelve a tu copia

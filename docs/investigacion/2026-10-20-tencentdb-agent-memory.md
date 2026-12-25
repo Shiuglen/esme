@@ -1,8 +1,7 @@
 # TencentDB Agent Memory — el competidor de memoria que se acerca (2026-10-20)
 
-> **Método**: lectura de **código**, no de README. Repo clonado en
-> `~/Daimon/runs/competidores/TencentDB-Agent-Memory` (MIT, TencentCloud, **29,5k★**), y el
-> subagente leyó `MemoryCore/`, `MemoryKnowledge/`, `MemoryPanel/`, `MemoryProxy/`, `adapters/`,
+> **Método**: lectura de **código**, no de README. Repo `TencentDB-Agent-Memory` clonado localmente
+> (MIT, TencentCloud, **29,5k★**), leyendo `MemoryCore/`, `MemoryKnowledge/`, `MemoryPanel/`, `MemoryProxy/`, `adapters/`,
 > `agents/` y `deploy/`. Todas las citas son `archivo:línea` del repo.
 > **Por qué importa**: Esme ya se midió contra **mem0** (0,929 de acierto con 1.124 tokens frente a
 > mem0 0,857 con 1.499). Este es el rival **nuevo** y **más parecido**: memoria local, por capas, para

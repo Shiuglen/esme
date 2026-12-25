@@ -1,6 +1,6 @@
 // Vuelve los eventos del motor en lo que enseña la app. Función pura: mismo evento dos veces (o fuera de orden) no cambia nada.
 import type { EventoMovil, ResumenTarea } from "../datos/cliente";
-import { describirAprobacion, fraseDeHerramienta } from "./palabras";
+import { describirAprobacion, fraseDeHerramienta, limpiar } from "./palabras";
 import type { Aprobacion, ClasePaso, Comprobacion, EstadoPaso, EstadoTarea, Paso, ReciboVista, Tarea, Veredicto } from "./tipos";
 
 const ESTADOS: readonly EstadoTarea[] = ["creando", "en-marcha", "terminada", "cancelada", "cortada", "error", "aplicada", "descartada", "cerrada"];
@@ -47,7 +47,7 @@ export function plegar(t: Tarea, m: EventoMovil): Tarea {
     case "turno.inicio": {
       const tarea = str(e.tarea);
       if (tarea && (r.titulo === "Tarea nueva" || r.titulo === "Tarea sin título")) r = { ...r, titulo: tarea };
-      return { ...r, estado: "en-marcha", pasos: añadir(r.pasos, paso(`turno-${m.seq}`, "empieza", "Esme se pone con ello", "hecho", tarea)) };
+      return { ...r, estado: "en-marcha", pasos: añadir(r.pasos, paso(`turno-${m.seq}`, "empieza", "Empieza la tarea", "hecho", tarea)) };
     }
     case "herramienta.llamada": {
       const id = str(e.idLlamada) ?? `llamada-${m.seq}`;
@@ -59,7 +59,7 @@ export function plegar(t: Tarea, m: EventoMovil): Tarea {
       if (!id) return r;
       const ok = e.ok === true;
       const salida = str(e.salida);
-      return { ...r, pasos: poner(r.pasos, id, (p) => ({ ...p, estado: ok ? "hecho" : "fallo", ...(salida ? { detalle: recortar([p.detalle, salida].filter(Boolean).join("\n\n")) } : {}) })) };
+      return { ...r, pasos: poner(r.pasos, id, (p) => ({ ...p, estado: ok ? "hecho" : "fallo", ...(salida?.trim() ? { salida: recortar(limpiar(salida, true)) } : {}) })) };
     }
     case "aprobacion-pedida": {
       const id = str(e.id);
@@ -87,11 +87,11 @@ export function plegar(t: Tarea, m: EventoMovil): Tarea {
     case "modelo.texto": {
       const tx = str(e.texto)?.trim();
       if (!tx) return r;
-      return { ...r, pasos: añadir(r.pasos, paso(`texto-${m.seq}`, "dice", recortar(tx.split("\n")[0] ?? tx, 90), "hecho", tx.includes("\n") || tx.length > 90 ? recortar(tx) : undefined)) };
+      return { ...r, pasos: añadir(r.pasos, paso(`texto-${m.seq}`, "dice", `Esme dice: «${recortar(limpiar(tx.split("\n")[0] ?? tx), 80)}»`, "hecho", tx.includes("\n") || tx.length > 80 ? recortar(limpiar(tx, true)) : undefined)) };
     }
     case "modelo.reintento": {
       const i = num(e.intento) ?? 1, max = num(e.maximo) ?? i;
-      return { ...r, pasos: añadir(r.pasos, paso(`reintento-${m.seq}`, "aviso", `El proveedor tardó en contestar; Esme lo reintenta (${i} de ${max})`, "hecho")) };
+      return { ...r, pasos: añadir(r.pasos, paso(`reintento-${m.seq}`, "aviso", `El proveedor tardó en contestar; se reintenta (${i} de ${max})`, "hecho")) };
     }
     case "modelo.corte":
       return { ...r, pasos: añadir(r.pasos, paso(`corte-${m.seq}`, "aviso", e.relevo === true ? "Se acabó tu cuota con esta IA; sigue otra" : "Se acabó tu cuota con esta IA", "fallo")) };

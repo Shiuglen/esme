@@ -47,8 +47,8 @@ describe('lo guardado', () => {
 
 describe('validarCambioNoche', () => {
   it('deja pasar lo que vale', () => {
-    expect(validarCambioNoche({ encendido: true, ia: null, desde: 0, hasta: 23, corridas: MAX_CORRIDAS, repo: '/home/yo/Daimon' }))
-      .toEqual({ ok: true, valor: { encendido: true, ia: null, desde: 0, hasta: 23, corridas: MAX_CORRIDAS, repo: '/home/yo/Daimon' } })
+    expect(validarCambioNoche({ encendido: true, ia: null, desde: 0, hasta: 23, corridas: MAX_CORRIDAS, repo: '/home/usuario/esme' }))
+      .toEqual({ ok: true, valor: { encendido: true, ia: null, desde: 0, hasta: 23, corridas: MAX_CORRIDAS, repo: '/home/usuario/esme' } })
   })
   it.each([
     [{ encendido: 1 }, /no es un valor de «encendido»/], [{ desde: 24 }, /«desde»/], [{ hasta: -1 }, /«hasta»/], [{ hasta: 2.5 }, /«hasta»/],

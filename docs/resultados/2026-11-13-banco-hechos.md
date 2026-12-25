@@ -33,7 +33,7 @@ Con 300 y con 1.200 fichas el «limpio» es el mismo en las cinco. Con otras tre
 - **Sin casilla no mejora el «limpio»,** pero casi todo llega avisado (7 % callado frente a 100 %).
 
 ## Límites, dichos claros
-- **El codificador es el de las pruebas** (bolsa de palabras). Mide el mecanismo, no la lente. Desde la nube no se puede bajar la lente real; falta correrlo en el PC de operador y calibrar ahí los dos umbrales (0,82 para chocar, 0,86 para dar dos nombres por el mismo).
+- **El codificador es el de las pruebas** (bolsa de palabras). Mide el mecanismo, no la lente. Falta correrlo en local con la lente real y calibrar ahí los dos umbrales (0,82 para chocar, 0,86 para dar dos nombres por el mismo; medido después en [`2026-11-14-umbrales-hechos.md`](2026-11-14-umbrales-hechos.md)).
 - **Las frases son de plantilla.** Dos versiones se parecen mucho, y eso favorece que el aviso salte. Con frases libres saltará menos.
 - **«Hace caso del aviso» es el techo:** una IA que siempre obedece. No está medido con modelos de verdad cuántas veces repiten el nombre de la casilla o hacen caso.
-- **No mide si la respuesta final es mejor,** solo lo que le llega a la IA. Eso lo dirá el banco de tareas de operador (`2026-11-13-banco.md`) cuando corra con la mente nueva.
+- **No mide si la respuesta final es mejor,** solo lo que le llega a la IA. Eso lo dirá el banco de tareas (`2026-11-13-banco.md`) cuando corra con la mente nueva.

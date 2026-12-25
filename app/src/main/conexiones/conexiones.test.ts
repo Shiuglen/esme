@@ -93,7 +93,7 @@ describe('lo que queda de tu plan', () => {
     expect(l.ventanas).toEqual([{ clase: 'semana', usado: 50, renueva: null, agotada: false }])
   })
   // El uso extra de Claude («extra usage») se paga aparte del plan. El aviso dice si lo está gastando y, si no, si está
-  // activado para cuando el plan se acabe. La cuenta de operador lo tiene cerrado (`rejected`, `org_level_disabled`).
+  // activado para cuando el plan se acabe. Una cuenta con extra usage cerrado devuelve `rejected` (`org_level_disabled`).
   it('el uso extra: gastándolo, activado para cuando se acabe el plan, o cerrado', () => {
     const con = (cambios: Record<string, unknown>) => deClaude({ ...REAL, rate_limit_info: { ...REAL.rate_limit_info, ...cambios } }, AHORA)!.extra
     expect(deClaude(REAL, AHORA)!.extra).toBe('cerrado')

@@ -68,7 +68,7 @@ export function nombresDe(o: { catalogo: readonly { id: string; nombre: string }
   }
 }
 
-/** A quién se le paga cada consumo, como lo ve la persona: «Claude · tu suscripción», nunca el CLI (operador, 9-nov).
+/** A quién se le paga cada consumo, como lo ve la persona: «Claude · tu suscripción», nunca el CLI.
  *  El Taller anota el motor que lanzó; el chat con un agente, `acp:` y su motor; el chat con tu clave, el proveedor
  *  de la API. El motor propio dice de quién es la clave en el nombre de su modelo. */
 export function personaDe(c: Pick<Consumo, 'proveedor' | 'modelo' | 'origen'>, nombres: Nombres = {}): Proveedor {

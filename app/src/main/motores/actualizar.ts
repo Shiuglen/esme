@@ -1,4 +1,4 @@
-// Tus agentes al día (idea de MonoCode, MIT, https://github.com/hardbeat920/monocode, y de Deska; reescrita para Esme):
+// Tus agentes al día (idea de MonoCode, MIT, https://github.com/hardbeat920/monocode; reescrita para Esme):
 // qué versión tienes, si hay una nueva y cómo actualizar. Los instalados con npm se comparan con el registro de npm y se
 // actualizan con `npm install -g` si la carpeta es tuya; si pide administrador, Esme te da la orden exacta en vez de fallar.
 // OpenCode se actualiza con su propio `upgrade`. Después siempre se vuelve a leer la versión: el código de salida no basta.

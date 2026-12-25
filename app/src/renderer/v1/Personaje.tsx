@@ -1,6 +1,6 @@
 // Esme en la muesca. El CONTRATO son los cuatro gestos (gestos-esme.ts), que salen de los cuatro estados del producto:
 // quieta (quieto), respira (trabajando), asoma (te necesita) y celebra (terminado). La FORMA la pone la plantilla, en su
-// carácter (`personaje`), y la capa del usuario puede cambiarla (decisión de operador, 31-oct: que no sea fija en el núcleo).
+// carácter (`personaje`), y la capa del usuario puede cambiarla (no es fija en el núcleo).
 // Cuatro formas de casa —gota, luz, trazo y partículas—, cada una con los cuatro gestos. Dos reglas que ninguna rompe:
 // en reposo (quieta) y con «menos movimiento» no se anima nada, y nunca se finge afecto (el gesto se lee en la postura).
 import type { Gesto } from './gestos-esme'
@@ -56,7 +56,7 @@ function Luz({ gesto, tam, col }: Props) {
   )
 }
 
-// (c) TRAZO VIVO: una sola línea que se reorganiza. Cada postura se LEE sin movimiento (decisión de operador, 31-oct):
+// (c) TRAZO VIVO: una sola línea que se reorganiza. Cada postura se LEE sin movimiento:
 //   · quieta  — un lazo cerrado y sereno;
 //   · respira — una línea ascendente ABIERTA y DISCONTINUA, con el extremo levantado (así se lee «trabajando» en estático);
 //   · asoma   — una línea que sube y se engancha hacia arriba, mirando a lo que te necesita;

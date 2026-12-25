@@ -4,7 +4,7 @@
 #
 #   traer-copias.sh --desde ubuntu@100.64.0.7 --a ~/.local/share/esme-faro/copias-del-servidor \
 #                   [--remoto .local/share/esme-faro/copias] [--llave ~/.ssh/id] \
-#                   [--proxy-command 'tailscale --socket=… nc %h %p'] [--alias-llave 10.0.0.10] \
+#                   [--proxy-command 'tailscale --socket=… nc %h %p'] [--alias-llave 198.51.100.10] \
 #                   [--quedan 30] [--semanas 12]
 #   traer-copias.sh --solo-mirar --a ~/.local/share/esme-faro/copias-del-servidor
 #

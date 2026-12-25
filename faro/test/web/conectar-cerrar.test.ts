@@ -81,15 +81,15 @@ describe('cerrar la sesión que aprobó una Esme anula lo que aprobó', () => {
 
   it('suspender la cuenta desde el panel y reactivarla: el código no revive', async () => {
     const f = montar()
-    crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
-    const operador = f.navegador('198.51.100.1')
-    await operador.entrarConCodigo(f, 'usuario@ejemplo.com')
+    crearCreador(f.ctx, 'eva@example.com', 'Eva')
+    const eva = f.navegador('198.51.100.1')
+    await eva.entrarConCodigo(f, 'eva@example.com')
     const ana = f.navegador('192.0.2.10')
     await ana.entrarConCodigo(f, 'ana@ejemplo.com')
     const codigo = await aprobada(f, ana)
     const idAna = porCorreo(f.ctx, 'ana@ejemplo.com')!.id
-    expect((await operador.formulario(`/panel/personas/${idAna}`, { estado: 'suspendida' })).status).toBe(303)
-    expect((await operador.formulario(`/panel/personas/${idAna}`, { estado: 'activa' })).status).toBe(303)
+    expect((await eva.formulario(`/panel/personas/${idAna}`, { estado: 'suspendida' })).status).toBe(303)
+    expect((await eva.formulario(`/panel/personas/${idAna}`, { estado: 'activa' })).status).toBe(303)
     expect(porCorreo(f.ctx, 'ana@ejemplo.com')!.estado).toBe('activa')
     expect(await sondear(f, codigo)).toMatchObject({ error: 'access_denied' })
   })

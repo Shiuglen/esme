@@ -33,8 +33,8 @@ export async function raizRepo(carpeta: string, git: Git = gitReal): Promise<str
   try { return (await git(['rev-parse', '--show-toplevel'], { cwd: carpeta })).trim() || null } catch { return null }
 }
 
-/** Los worktrees de un repo, con la rama que lleva cada uno: así se sabe quién tiene qué terreno. (La práctica
- *  de Deska 1.32: `worktreeInUse` / `worktreeUsedByAnotherTask`; aquí la rama `esme/<id>` ya dice el dueño.) */
+/** Los worktrees de un repo, con la rama que lleva cada uno: así se sabe quién tiene qué terreno.
+ *  La rama `esme/<id>` identifica qué tarea posee cada worktree sin necesidad de un registro aparte. */
 export async function worktreesDe(repo: string, git: Git = gitReal): Promise<{ ruta: string; rama: string | null }[]> {
   let salida = ''
   try { salida = await git(['worktree', 'list', '--porcelain'], { cwd: repo }) } catch { return [] }
@@ -60,10 +60,10 @@ const PESADAS = ['node_modules', '.venv', 'venv', '__pycache__', '.next', '.nuxt
 const FUERA_PATHSPEC = [...PESADAS.map((d) => `:(exclude,glob)**/${d}/**`), ':(exclude,glob)**/.env', ':(exclude,glob)**/.env.*']
 const FUERA_EXCLUDE = [...PESADAS.map((d) => `${d}/`), '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', ''].join('\n')
 // Lo que las herramientas del agente dejan en la carpeta donde trabaja y que no es trabajo: no cuenta en la revisión ni
-// viaja a la carpeta de la persona al aplicar (8-nov: los hooks externos escribían .hooks-local/ en cada tarea, y aplicar
-// lo metía en su proyecto). Aider deja su historial junto al repo. Se compara con la base: si ya era de la persona, no
-// se toca; solo deja de contar lo que la tarea añadió o cambió ahí.
-export const RESTOS_DEL_AGENTE = [':(glob)**/.hooks-local/**', ':(glob)**/.aider.chat.history.md', ':(glob)**/.aider.input.history', ':(glob)**/.aider.tags.cache.v*/**']
+// viaja a la carpeta de la persona al aplicar (cachés locales de hooks/agentes o el historial que Aider deja junto al
+// repo). Se compara con la base: si ya era de la persona, no se toca; solo deja de contar lo que la tarea añadió o
+// cambió ahí.
+export const RESTOS_DEL_AGENTE = [':(glob)**/.agente-cache/**', ':(glob)**/.aider.chat.history.md', ':(glob)**/.aider.input.history', ':(glob)**/.aider.tags.cache.v*/**']
 const TOPES_CARPETA: Topes = { ficheros: 20_000, bytes: 500 * 1024 * 1024 }
 const TOPES_SUELTOS: Topes = { ficheros: 20_000, bytes: 200 * 1024 * 1024 }
 const IDENTIDAD_ENV = { GIT_AUTHOR_NAME: 'Esme', GIT_AUTHOR_EMAIL: 'esme@localhost', GIT_COMMITTER_NAME: 'Esme', GIT_COMMITTER_EMAIL: 'esme@localhost' }

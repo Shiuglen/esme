@@ -47,9 +47,10 @@ def test_recall_toma_el_presupuesto_de_la_mente(tmp_path):
     assert len(out) < 400 * 4 * 2          # respeta el presupuesto de la mente
 
 
-def test_remember_rechaza_firme(tmp_path):
+def test_remember_rechaza_excluido(tmp_path, monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     h = _home(tmp_path)
-    assert remember_tool(h, "notas de ProyectoPrivado").startswith("rechazado")
+    assert remember_tool(h, "notas de ProjectOmega").startswith("rechazado")
     assert len(h.hippo) == 0
 
 

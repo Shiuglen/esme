@@ -110,7 +110,7 @@ export const SEMILLA: Array<Array<[number, EventoProyecto]>> = [
     [30, { tipo: 'hilo-tarea', hilo: 'docs', tarea: 't-docs' }], [29, estado('docs', 'te-espera', 'pide permiso para escribir docs/ESME.md')],
     [25, { tipo: 'decision', id: 'q-pr', pregunta: '¿Abro la PR en cuanto la página esté hecha?', motivo: 'Subir la rama es reversible, pero la PR avisa a quien la siga.', opciones: [
       { etiqueta: 'Sí, ábrela como borrador', consecuencia: 'La abro como borrador y te paso el enlace.' },
-      { etiqueta: 'Espera a que la pruebe', consecuencia: 'La dejo en la rama; la abres tú cuando quieras.', efectos: [{ tipo: 'nota', tema: 'La PR', texto: 'Esperar a que operador la pruebe.' }] }], recomendada: 0, hilo: 'pagina', bloquea: true, por: COORD }],
+      { etiqueta: 'Espera a que la pruebe', consecuencia: 'La dejo en la rama; la abres tú cuando quieras.', efectos: [{ tipo: 'nota', tema: 'La PR', texto: 'Esperar a que el equipo la pruebe.' }] }], recomendada: 0, hilo: 'pagina', bloquea: true, por: COORD }],
     [24, { tipo: 'mensaje', id: 'm3', por: COORD, a: { proyecto: true }, texto: 'El director ya está listo para revisar. «Migrar los proyectos viejos» se quedó sin cuota: lo dejo parado hasta que entres en otra cuenta o me digas que lo reintente.' }],
     [100, { tipo: 'nota', tema: 'Cómo se prueba', texto: 'vitest en un entorno limpio y `tsc --noEmit`. Cada módulo, con sus mutantes.', autor: COORD }],
     [90, { tipo: 'nota', tema: 'Lo que no se toca', texto: 'El laboratorio de otra sesión, `taller.ts` y `docs/ESME.md` (solo se añade al final).', autor: TU }],

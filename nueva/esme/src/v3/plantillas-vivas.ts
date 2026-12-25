@@ -17,7 +17,7 @@ export type DisposicionPlantillaV3 =
   | "linea-recibo"        // Esme 0: barra central «A varias» en paralelo + Recibo comprobado, sin ruido lateral
   | "estudio-multipista"  // Propuesta-3: sesión como línea de tiempo multipista (DAW) con cabezal arrastrable + veredicto 56px
   | "cuaderno-editorial"  // Pliego vivo editorial de día (serifas, columna 68ch, citas al margen de Memoria/Radar)
-  | "mesa-operativa";     // Mesa espacial tipo Deska (Pulso real, Radar, Checkpoints)
+  | "mesa-operativa";     // Mesa espacial de operaciones (Pulso real, Radar, Checkpoints)
 
 export type ClaseCapaPlantillaV3 = "base" | "plantilla" | "tuyo" | "empresa";
 export type AccionReglaPlantillaV3 = "permitir" | "preguntar" | "denegar";

@@ -1,7 +1,7 @@
 // LA VENTANA SE ARRASTRA: Esme abre sin marco del sistema (titleBarStyle 'hidden' en main/index.ts), así que en Linux y
 // Windows la ventana solo se mueve desde lo que lleva `barra-ventana` (app-region: drag, en styles/esme.css). La
 // interfaz clásica la tenía en su barra superior; Oficio y la bienvenida del primer arranque, no, y la ventana no se
-// podía mover (8-nov, en el portátil de operador, con Esme Dev instalada). Este test lo vigila en cada superficie que ocupa
+// podía mover en Esme Dev instalada. Este test lo vigila en cada superficie que ocupa
 // la ventana entera.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-// «Me acuerdo: …» (P0-1, esquema https://example.invalid/doc, «Pides»): antes de contestar, Esme
+// «Me acuerdo: …» (P0-1, «Pides»): antes de contestar, Esme
 // dice de qué se acuerda. No un número de recuerdos, sino el más cercano a lo que pides y de cuándo es («La web usa Next
 // 15… · guardado el 3 de noviembre · y 2 más»). Es la promesa de Esme vista: tu memoria va contigo de una IA a otra. Lo
 // trae la herencia del Taller (main/taller/herencia.ts); las tareas de antes y la memoria de un equipo solo traen

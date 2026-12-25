@@ -1,9 +1,7 @@
 # Sin límites: lo que se ha quitado de la mente de Esme (2026-10-20)
 
-> Taller `taller-01`. Encargo: «recuerda eliminar cualquier cosa que limite hacer algo y también
-> elimínalo de esme ya que esto debe ser lo mejor».
-> Rama: `esme/taller-01`. **Nada de esto se ha conectado todavía a la app en marcha**: son cambios
-> en la copia, con sus pruebas.
+> Evaluación sistemática de los topes artificiales en la mente de Esme (`daimon/`), distinguiendo
+> límites de recurso (eliminados o configurables) de guardas de seguridad (intactas).
 
 ## 0. La regla que se aplicó
 

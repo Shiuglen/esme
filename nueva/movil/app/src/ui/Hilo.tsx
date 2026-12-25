@@ -3,6 +3,7 @@ import { Check, Hand, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import { pasosOcultos } from "../logica/palabras";
 import type { Paso } from "../logica/tipos";
 import { Texto } from "./Texto";
 import { useTema } from "./tema";
@@ -12,7 +13,7 @@ const LADO = 22;
 function Punto({ paso }: { paso: Paso }) {
   const t = useTema();
   const comun = { width: LADO, height: LADO, borderRadius: LADO / 2, alignItems: "center", justifyContent: "center" } as const;
-  if (paso.estado === "esperando") return <View style={[comun, { backgroundColor: t.vivo }]}><Hand size={13} color={t.sobreVivo} strokeWidth={2.5} /></View>;
+  if (paso.estado === "esperando") return <View style={[comun, { backgroundColor: t.texto }]}><Hand size={13} color={t.fondo} strokeWidth={2.5} /></View>;
   if (paso.estado === "fallo") return <View style={[comun, { borderWidth: 2, borderColor: t.suave }]}><X size={12} color={t.suave} strokeWidth={3} /></View>;
   if (paso.estado === "en-curso") return <View style={[comun, { borderWidth: 2, borderColor: t.texto }]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.texto }} /></View>;
   return <View style={[comun, { backgroundColor: t.superficie2 }]}><Check size={12} color={t.suave} strokeWidth={3} /></View>;
@@ -31,9 +32,11 @@ export function Hilo({ pasos, max }: { pasos: readonly Paso[]; /** Muestra solo 
 
   return (
     <View accessibilityLabel="Pasos de la tarea" style={{ gap: 0 }}>
-      {ocultos > 0 ? <Texto v="pie" tenue style={{ marginBottom: 8, marginLeft: LADO + 12 }}>{ocultos === 1 ? "1 paso anterior no se muestra" : `${ocultos} pasos anteriores no se muestran`}</Texto> : null}
+      {ocultos > 0 ? <Texto v="pie" tenue style={{ marginBottom: 8, marginLeft: LADO + 12 }}>{pasosOcultos(ocultos)}</Texto> : null}
       {visibles.map((p, i) => {
-        const abierto = (p.id === activo || abiertos.has(p.id)) && !!p.detalle;
+        const hayMas = !!p.detalle || !!p.salida;
+        const abierto = (p.id === activo || abiertos.has(p.id)) && hayMas;
+        const salidaAbierta = abiertos.has(`${p.id}:salida`);
         const ultimo = i === visibles.length - 1;
         const nuevo = !inicial.current.has(p.id);
         return (
@@ -42,18 +45,31 @@ export function Hilo({ pasos, max }: { pasos: readonly Paso[]; /** Muestra solo 
               <Punto paso={p} />
               {!ultimo ? <View style={{ flex: 1, width: 2, backgroundColor: t.borde, marginVertical: 2, minHeight: 10 }} /> : null}
             </View>
-            <Pressable
-              disabled={!p.detalle} onPress={() => alternar(p.id)} accessibilityRole={p.detalle ? "button" : "text"}
-              accessibilityLabel={`${p.titulo}, ${ETIQUETA_ESTADO[p.estado]}`} accessibilityState={p.detalle ? { expanded: abierto } : {}}
-              style={{ flex: 1, paddingBottom: ultimo ? 0 : 14, minHeight: 28 }}>
-              <Texto negrita={p.id === activo} style={{ paddingTop: 1 }} suave={p.estado === "hecho" && p.id !== activo}>{p.titulo}</Texto>
-              {p.estado === "esperando" ? <Texto v="etiqueta" vivo>Esperando tu respuesta</Texto> : null}
+            <View style={{ flex: 1, paddingBottom: ultimo ? 0 : 14, minHeight: 28 }}>
+              <Pressable
+                disabled={!hayMas} onPress={() => alternar(p.id)} accessibilityRole={hayMas ? "button" : "text"}
+                accessibilityLabel={`${p.titulo}, ${ETIQUETA_ESTADO[p.estado]}`} accessibilityState={hayMas ? { expanded: abierto } : {}}>
+                <Texto negrita={p.id === activo} style={{ paddingTop: 1 }} suave={p.estado === "hecho" && p.id !== activo}>{p.titulo}</Texto>
+              </Pressable>
               {abierto ? (
-                <View style={{ marginTop: 6, padding: 10, borderRadius: 10, backgroundColor: t.superficie2 }}>
-                  <Texto v="mono" suave selectable>{p.detalle}</Texto>
+                <View style={{ marginTop: 6, gap: 6 }}>
+                  {p.detalle ? <View style={{ padding: 10, borderRadius: 10, backgroundColor: t.superficie2 }}><Texto v="mono" suave selectable>{p.detalle}</Texto></View> : null}
+                  {p.salida ? (
+                    <View style={{ gap: 6 }}>
+                      <Pressable onPress={() => alternar(`${p.id}:salida`)} accessibilityRole="button" accessibilityState={{ expanded: salidaAbierta }} style={{ minHeight: 36, justifyContent: "center" }}>
+                        <Texto v="pie" negrita>{salidaAbierta ? "Ocultar lo que respondió" : "Ver lo que respondió"}</Texto>
+                      </Pressable>
+                      {salidaAbierta ? (
+                        <View style={{ padding: 10, borderRadius: 10, backgroundColor: t.superficie2, gap: 4 }}>
+                          <Texto v="etiqueta" tenue>TEXTO ORIGINAL, SIN TRADUCIR</Texto>
+                          <Texto v="mono" suave selectable>{p.salida}</Texto>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
-            </Pressable>
+            </View>
           </Animated.View>
         );
       })}

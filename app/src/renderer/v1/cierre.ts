@@ -1,4 +1,4 @@
-// Lo que espera tu decisión al final de una conversación (P0-1, esquema https://example.invalid/doc,
+// Lo que espera tu decisión al final de una conversación (P0-1,
 // «Te lo da»): se decide ahí mismo, sin ir al Taller. Un permiso o un fallo; lo que cambió en una copia de tu carpeta,
 // para aplicarlo (y, aplicado, deshacerlo); o, sin carpeta, lo que escribió en su carpeta nueva, para abrirla o guardarla
 // como proyecto. El diff línea a línea, el consejo y la rama siguen en el Taller. Puro: lo pinta v1/Documento.tsx.

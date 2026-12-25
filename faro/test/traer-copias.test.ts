@@ -464,7 +464,7 @@ describe.skipIf(!RSYNC || !PYTHON || !donde('flock'))('traer las copias del serv
     const llave = join(e.dir, 'mi llave')
     writeFileSync(llave, 'no es una llave')
     const proxy = '/opt/con espacios/tailscale --socket="/run/con espacios/ts.sock" nc %h %p'
-    const r = e.porSsh(['--llave', llave, '--proxy-command', proxy, '--alias-llave', '10.0.0.10'])
+    const r = e.porSsh(['--llave', llave, '--proxy-command', proxy, '--alias-llave', '198.51.100.10'])
     expect(r.salida).toContain('Traídas 1 diarias y 1 instaladores nuevos')
     expect(r.codigo).toBe(0)
     expect(e.diarias()).toEqual([n])
@@ -474,7 +474,7 @@ describe.skipIf(!RSYNC || !PYTHON || !donde('flock'))('traer las copias del serv
     expect(llamadas.length).toBeGreaterThanOrEqual(4)
     for (const a of llamadas) {
       expect(a).toContain(`ProxyCommand=${proxy}`)
-      expect(a).toContain('HostKeyAlias=10.0.0.10')
+      expect(a).toContain('HostKeyAlias=198.51.100.10')
       expect(a).toContain('BatchMode=yes')
       expect(a[a.indexOf('-i') + 1]).toBe(llave)
     }

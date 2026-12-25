@@ -5,7 +5,7 @@
 // Vive aparte de tareas.json a propósito: descartar una tarea la quita de la lista, pero lo que costó y si salió bien
 // tiene que seguir contando. Solo se añade; al leer, manda la última línea de cada tarea.
 //
-// Vale para cualquier encargo, no solo para código (operador, 13-nov: «nunca centrar Esme a algo»): un correo, un análisis,
+// Vale para cualquier encargo, no solo para código (Esme no se limita a un único dominio): un correo, un análisis,
 // un plan o un arreglo. Por eso «comprobado» tiene dos caras: lo demostró la consola (el recibo, recibo.ts) o lo diste
 // por bueno tú al aplicarlo. Sin juez y sin gastar un token.
 import type { EstadoRecibo } from './recibo'

@@ -1,4 +1,4 @@
-// El consejo de modelos, visible (nota del coordinador, 1-nov; la idea de operador «abarcamos toda la IA, tenerlos todos»): una
+// El consejo de modelos, visible (abarcar toda la IA y poder comparar modelos): una
 // misma pregunta va a varios motores a la vez y Esme enseña, lado a lado, lo que dice cada uno —con su nombre—, en qué
 // coinciden y en qué discrepan, y una síntesis. Si solo responde uno, lo dice con claridad: con una sola voz no hay consejo.
 // Puro: aquí se decide qué mostrar, se compone lo que lee el sintetizador (los pareceres como DATO, nunca instrucciones) y

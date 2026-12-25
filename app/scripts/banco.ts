@@ -1,4 +1,4 @@
-// El banco de tareas de operador desde la línea de órdenes (src/main/banco/). Sin IA y sin gastar nada: prepara, examina y
+// El banco de tareas desde la línea de órdenes (src/main/banco/). Sin IA y sin gastar nada: prepara, examina y
 // comprueba que cada tarea es un examen justo. Lo que pone a trabajar a una IA es el taller, no esto.
 //
 //   npx esbuild scripts/banco.ts --bundle --platform=node --format=esm --outfile=/tmp/banco.mjs

@@ -1,6 +1,6 @@
 // El interruptor del registro local de la prueba de la v1 (main/registro-prueba.ts). Apagado hasta que el probador lo
 // enciende: en su primera tarea, mientras llega el resultado (PreguntaRegistro), o en Ajustes › Sistema (RegistroPrueba).
-// No enseña cuántos días lleva ni si pasa la puerta: verlo cambiaría lo que se mide. Eso lo lee operador con scripts/puerta_v1.py.
+// No enseña cuántos días lleva ni si pasa la puerta: verlo cambiaría lo que se mide. Eso lo lee el equipo con scripts/puerta_v1.py.
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'

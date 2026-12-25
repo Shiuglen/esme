@@ -4,7 +4,7 @@ Decidimos usar Laya por defecto porque es gratis y local. Jev queda como opción
 
 ## Proyecto secreto
 
-Esto habla de ProyectoPrivado y no debe entrar.
+Esto habla de ProjectOmega y no debe entrar.
 
 ## Claves
 

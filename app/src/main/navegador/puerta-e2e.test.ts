@@ -1,13 +1,14 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { servirNavegador } from './servidor'
 import { Navegador, type Ventana } from './navegador'
 
 /** El Python del cerebro: si no está (o no es este equipo), la prueba se salta. */
-const PY = process.env.ESME_PYTHON ?? '/home/usuario/esme/.venv/bin/python'
 const RAIZ = fileURLToPath(new URL('../../../../', import.meta.url))
+const PY = process.env.ESME_PYTHON ?? join(RAIZ, '.venv', 'bin', 'python')
 const correr = (args: string[], env: NodeJS.ProcessEnv) => new Promise<string>((ok, mal) => {
   execFile(PY, args, { env, encoding: 'utf8' }, (e, salida) => (e ? mal(e) : ok(salida)))
 })

@@ -44,11 +44,11 @@ Aun firmado, SmartScreen puede avisar los primeros días con un certificado nuev
 
 ## Lo recomendado
 
-1. **Para los cinco de la empresa, no comprar nada.** Linux y Windows funcionan con un clic de más, y la página de
+1. **Para pruebas iniciales o grupos pequeños, no hace falta comprar certificados.** Linux y Windows funcionan con un clic de más, y la página de
    descargas del Faro lo explica paso a paso.
-2. **Apple, solo si alguno de los cinco usa Mac.** Es donde más se nota: sin la firma, ni abre a la primera ni se
+2. **Apple, en cuanto haya usuarios de Mac.** Es donde más se nota: sin la firma, ni abre a la primera ni se
    actualiza sola.
-3. **Windows, antes de abrir al público,** y a nombre de la empresa si su país está en la lista de Azure.
+3. **Windows, antes de abrir al público general,** y a nombre de la organización si su país está en la lista de Azure.
 
 ## El día que se pague
 
@@ -105,7 +105,7 @@ Después de la primera versión firmada:
 
 ## Compilar sin Actions
 
-Desde el 13-nov Actions no tiene minutos. Los tres sistemas se compilan desde **una máquina Linux** (tu PC o la nube),
+Si no se usan minutos de GitHub Actions, los tres sistemas se compilan desde **una máquina Linux** (en local o en la nube),
 sin pagar nada:
 
 ```bash
@@ -116,9 +116,9 @@ node scripts/compilar-todo.mjs            # linux-x64, win-x64, mac-arm64 y mac-
 
 Hazlo en una copia aparte del repo (`git worktree add`), nunca en la carpeta de la Esme que usas: escribe en `out/` y
 `dist/`. Sale todo a `app/dist/`, con `dist/compilado.json` (versión, commit, Python del cerebro y el SHA-256 de cada
-instalador). Después, en tu PC, `node scripts/esme-versiones.mjs firmar` y `publicar`, como siempre. `publicar` sube a
-trozos y sigue donde se cortó (`faro/README.md`): el 14-nov, entero y por el Funnel a 0,8 MB/s, el Faro cortó el
-instalador de Windows a los 5 minutos (408).
+instalador). Después, `node scripts/esme-versiones.mjs firmar` y `publicar`, como siempre. `publicar` sube a
+trozos y sigue donde se cortó (`faro/README.md`): en conexiones lentas (~0,8 MB/s), subir un instalador entero puede
+superar los 5 minutos y recibir un corte por timeout (408) de proxies intermedios.
 
 | Sistema | Qué sale | Cómo, sin su sistema |
 |---|---|---|

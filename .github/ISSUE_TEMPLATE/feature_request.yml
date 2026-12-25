@@ -1,0 +1,58 @@
+name: Feature Request
+description: Suggest a new capability, integration, or improvement for Esme
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea for Esme? For early brainstorming or open-ended workflows, feel free to start in [GitHub Discussions — Ideas](https://github.com/Shiuglen/esme/discussions/categories/ideas).
+        Note: Changes to shared `.mind` specifications, module manifests, or the extension host live in [`Shiuglen/esme-platform`](https://github.com/Shiuglen/esme-platform).
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Area
+      options:
+        - daimon (Python local mind / MCP server)
+        - Esme Studio (nueva/esme)
+        - Agent Harness (nueva/harness)
+        - Rust Core / Native Shell
+        - Mobile Companion (nueva/movil)
+        - app (Electron desktop application)
+        - faro (Self-hosted server)
+        - Store / Catalog / Design DNA / Skills
+        - Benchmarks / Evaluation
+        - Documentation / Developer Experience
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What problem or workflow friction are you trying to solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the behavior, CLI/MCP interface, or UX you would like to see.
+    validations:
+      required: true
+
+  - type: textarea
+    id: measurement
+    attributes:
+      label: Success Metric & Alternatives Considered
+      description: How should we measure whether this works well? Have you considered any workarounds or alternative approaches?
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution Interest
+      options:
+        - label: I would be interested in helping implement or test this feature.
+          required: false

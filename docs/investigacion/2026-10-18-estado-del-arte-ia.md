@@ -87,7 +87,7 @@ Regla general de arquitectura [I]: todo lo pesado (agentes, MCP, voz, sandbox) e
 ### 3. Uso del ordenador con aprobación y sandbox
 - Hechos: Anthropic ofrece `computer_toolset_20260801` (GA en la API de Claude y Google Cloud) con acciones screenshot, zoom, clics, arrastre, scroll, teclas, espera; imágenes de hasta 2576 px en el lado largo; cada captura cuesta ~1.000-1.800 tokens; recomiendan VM/contenedor, lista de dominios, confirmación humana en acciones con consecuencias y límite de iteraciones; hay clasificadores contra inyección en las capturas [H].
 - Cómo: bucle de agente en `utilityProcess`; capturas con `desktopCapturer` de Electron o `screenshot-desktop` 1.15.7 (MIT); control con `@nut-tree-fork/nut-js` 4.2.6 (Apache-2.0) o `@jitsi/robotjs` 0.6.24 (MIT). Dos modos: (a) "mi escritorio" con aprobación por acción y marco rojo sobre la pantalla, (b) "escritorio desechable" en contenedor (referencia: `computer-use-demo` de anthropic-quickstarts, con Xvfb) con `dockerode` 5.0.1 (Apache-2.0). Reescalar coordenadas a la pantalla real; poda de capturas antiguas para no perder la caché [H].
-- Aviso Linux [I]: en Wayland la captura y la inyección de entrada pasan por portales (xdg-desktop-portal) y pueden pedir permiso cada vez; probar en la máquina del creador antes de prometerlo. Por eso el modo (b) es el camino seguro.
+- Aviso Linux [I]: en Wayland la captura y la inyección de entrada pasan por portales (xdg-desktop-portal) y pueden pedir permiso cada vez; conviene probarlo en el entorno de destino antes de prometerlo. Por eso el modo (b) es el camino seguro.
 - Coste: L. Riesgo: alto (inyección de prompts desde pantalla; acciones irreversibles). Mitigar con la puerta de acciones de Jev para compras, envíos y borrados. Impacto: muy alto.
 
 ### 4. Navegador integrado con agente
@@ -102,12 +102,12 @@ Regla general de arquitectura [I]: todo lo pesado (agentes, MCP, voz, sandbox) e
 
 ### 6. Agentes en segundo plano durables
 - Hechos: Cowork remoto sigue trabajando con el portátil cerrado; Devin reanuda sesiones 14 días; Perplexity Computer y Raycast tienen Automations; Zed trae `agent.prevent_idle_sleep` activado por defecto [H].
-- Cómo [I]: cada encargo = proceso `utilityProcess` + diario de eventos en SQLite (`better-sqlite3` 13.0.3, MIT) para poder reanudar tras un cierre; planificación con `croner` 10.0.1 (MIT) y `rrule` 2.8.1 (BSD-3-Clause); `powerSaveBlocker` de Electron para no dormir mientras corre; notificaciones nativas al terminar o al necesitar decisión; bandeja del sistema con el estado. Opción "ejecutar en un servidor propio" (el 10.0.0.10 del creador) con el mismo binario en modo sin interfaz.
+- Cómo [I]: cada encargo = proceso `utilityProcess` + diario de eventos en SQLite (`better-sqlite3` 13.0.3, MIT) para poder reanudar tras un cierre; planificación con `croner` 10.0.1 (MIT) y `rrule` 2.8.1 (BSD-3-Clause); `powerSaveBlocker` de Electron para no dormir mientras corre; notificaciones nativas al terminar o al necesitar decisión; bandeja del sistema con el estado. Opción "ejecutar en un servidor propio" con el mismo binario en modo sin interfaz.
 - Coste: M. Riesgo: medio (reanudar a mitad de una herramienta con efectos). Diseñar acciones idempotentes. Impacto: alto.
 
 ### 7. Control remoto desde el móvil
 - Hechos: Claude (17 mar) y Cursor (6 oct, "el ordenador debe seguir encendido") permiten ver y escribir a agentes locales desde el móvil; Cherry Studio 2.1.3 empareja dispositivos por LAN cifrada [H].
-- Cómo [I]: servidor WebSocket local con TLS autofirmado y emparejamiento por QR (secreto de un solo uso); cliente = PWA servida por la propia Esme; acceso fuera de casa por VPN (WireGuard/Tailscale del usuario) en lugar de exponer puertos. Reutilizar la misma API de eventos del punto 6.
+- Cómo [I]: servidor WebSocket local con TLS autofirmado y emparejamiento por QR (secreto de un solo uso); cliente = PWA servida por la propia Esme; acceso fuera de casa por VPN privada (por ejemplo WireGuard) en lugar de exponer puertos. Reutilizar la misma API de eventos del punto 6.
 - Coste: M. Riesgo: alto (superficie de ataque; autenticación y revocación de dispositivos obligatorias). Impacto: medio-alto.
 
 ### 8. Memoria personal de nivel superior
@@ -249,4 +249,4 @@ Secundarias (usar con cautela, marcadas [S])
 
 ## 6. Lagunas pendientes (siguiente pasada)
 
-Verificar con fuente oficial: notas de ChatGPT escritorio y Atlas, Windsurf, Highlight, LM Studio (changelog y modo sin interfaz), Warp Oz, Cursor computer use, SPACE de Perplexity (licencia), licencia real de `@modelcontextprotocol/ext-apps` (MIT en npm vs Apache 2.0 en el README), y el estado de Wayland (portales de captura/atajos/entrada) en la máquina del creador. Medir además latencia real de voz local frente a Realtime antes de decidir la vía del punto 5.
+Verificar con fuente oficial: notas de ChatGPT escritorio y Atlas, Windsurf, Highlight, LM Studio (changelog y modo sin interfaz), Warp Oz, Cursor computer use, SPACE de Perplexity (licencia), licencia real de `@modelcontextprotocol/ext-apps` (MIT en npm vs Apache 2.0 en el README), y el estado de Wayland (portales de captura/atajos/entrada) en escritorios Linux reales. Medir además latencia real de voz local frente a Realtime antes de decidir la vía del punto 5.

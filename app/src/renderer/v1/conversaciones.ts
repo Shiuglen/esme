@@ -1,4 +1,4 @@
-// Esme abre conversando (P0-1, operador 9-nov; esquema https://example.invalid/doc). Lo que pides se
+// Esme abre conversando (P0-1). Lo que pides se
 // contesta en la misma conversación, y el trabajo con archivos se lanza y se ve ahí. Una conversación es una tarea del
 // Taller: sin carpeta no hay copia que hacer; con carpeta trabaja en una copia aislada que aplicas o deshaces. Cada
 // mensaje siguiente sigue o corrige esa tarea, y por eso la memoria entra al empezar y lo aprendido sale al final, con

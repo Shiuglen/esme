@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dicho, elegibles, etiqueta, modeloDicho, proveedorDe, quienDicho } from './proveedor-persona'
 
-// operador (9-nov): la persona elige proveedores o suscripciones, nunca CLIs. Esme es el harness y lanza el CLI que toca.
+// La persona elige proveedores o suscripciones, nunca CLIs. Esme es el harness y lanza el CLI que toca.
 describe('lo que ve la persona: el proveedor, no el CLI', () => {
   it('el binario oficial de Claude y su adaptador son «Claude · tu suscripción»', () => {
     for (const m of ['claude-code', 'claude']) expect(etiqueta(proveedorDe(m, null, 'Claude Code'))).toBe('Claude · tu suscripción')

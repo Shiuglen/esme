@@ -624,7 +624,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:borrarPlantilla', (_e, id: unknown) => (typeof id === 'string' ? borraPlantilla(join(app.getPath('userData'), 'taller'), id) : { ok: false as const, error: 'Datos no válidos.' }))
   // Entrar en un agente que pide sesión (Cline, OpenCode, Qwen…): primero cómo se entra; luego Esme llama a authenticate con
   // el método elegido (algunos abren tu navegador para que entres con tu cuenta) y, si funciona, lo recuerda para siempre.
-  // tus agentes al día: qué versión tienes, si hay otra y actualizar (main/motores/actualizar.ts; idea de MonoCode y Deska)
+  // tus agentes al día: qué versión tienes, si hay otra y actualizar (main/motores/actualizar.ts; idea de MonoCode)
   ipcMain.handle('agentes:versiones', async () => {
     const motores = (await detectar()).filter((m) => m.instalado && m.ruta)
     return Promise.all(motores.map((m) => versionDe({ id: m.id, comando: m.ruta! }).catch(() => ({ id: m.id, instalada: null, ultima: null, hayNueva: false, orden: null }))))

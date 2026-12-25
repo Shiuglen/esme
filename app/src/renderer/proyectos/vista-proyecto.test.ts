@@ -5,10 +5,10 @@ import { reducir } from '../../main/proyectos/reductor'
 import { bandeja } from '../../main/proyectos/bandeja'
 import { accionesDe, barra, botonesDe, necesitan, sinRepetir, conversacion, esperaDe, fases, gasto, nombreDe, progresoDe, resumenDeCuentas, resumenHilos } from './vista-proyecto'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 const COORD = { tipo: 'coordinadora' as const }
-const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto => ({ tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: OPERADOR, ...x })
-const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: OPERADOR, ...x })
+const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto => ({ tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: ANA, ...x })
+const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: ANA, ...x })
 const estado = (...evs: EventoProyecto[]) => reducir(evs.map((x, i): EventoLeido => ({ ...x, n: i, ts: 100 + i })))!
 
 describe('el plan a la vista', () => {
@@ -35,7 +35,7 @@ describe('el plan a la vista', () => {
     expect(esperaDe(roto, planificar(roto), 'b')).toBe('No puede seguir: falló «Hacer a»')
     const listo = estado(nace(), hilo('a'))
     expect(esperaDe(listo, planificar(listo), 'a')).toBe('Arranca ahora')
-    const pausa = estado(nace(), hilo('a'), { tipo: 'ajuste', cambios: { estado: 'pausado' }, por: OPERADOR })
+    const pausa = estado(nace(), hilo('a'), { tipo: 'ajuste', cambios: { estado: 'pausado' }, por: ANA })
     expect(esperaDe(pausa, planificar(pausa), 'a')).toMatch(/pausa/i)
   })
 
@@ -50,19 +50,19 @@ describe('el plan a la vista', () => {
 describe('la conversación del proyecto', () => {
   it('tus mensajes, los de la coordinadora y sus preguntas, en orden; lo que va a un hilo no entra', () => {
     const e = estado(nace(), hilo('a'),
-      { tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { proyecto: true }, texto: 'Escala' },
+      { tipo: 'mensaje', id: 'm1', por: ANA, a: { proyecto: true }, texto: 'Escala' },
       { tipo: 'mensaje', id: 'm2', por: COORD, a: { proyecto: true }, texto: 'Lo reparto' },
       { tipo: 'decision', id: 'q', pregunta: '¿Arranco?', opciones: [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }], recomendada: 0, por: COORD },
-      { tipo: 'mensaje', id: 'm3', por: OPERADOR, a: { hilo: 'a' }, texto: 'en verde' },
+      { tipo: 'mensaje', id: 'm3', por: ANA, a: { hilo: 'a' }, texto: 'en verde' },
       { tipo: 'mensaje', id: 'm4', por: { tipo: 'esme' }, a: { proyecto: true }, texto: 'No pude pensar' })
     expect(conversacion(e).map((t) => t.tipo === 'mensaje' ? [t.quien, t.mio, t.m.texto] : ['?', t.d.pregunta]))
-      .toEqual([['operador', true, 'Escala'], ['Coordinadora', false, 'Lo reparto'], ['?', '¿Arranco?'], ['Esme', false, 'No pude pensar']])
+      .toEqual([['ana', true, 'Escala'], ['Coordinadora', false, 'Lo reparto'], ['?', '¿Arranco?'], ['Esme', false, 'No pude pensar']])
   })
 
   it('el nombre de quien habla: tú, la coordinadora, Esme o el hilo por su título', () => {
     const e = estado(nace(), hilo('a'))
     expect(nombreDe({ tipo: 'persona' }, e)).toBe('Tú')
-    expect(nombreDe(OPERADOR, e)).toBe('operador')
+    expect(nombreDe(ANA, e)).toBe('ana')
     expect(nombreDe(COORD, e)).toBe('Coordinadora')
     expect(nombreDe({ tipo: 'hilo', id: 'a' }, e)).toBe('Hacer a')
     expect(nombreDe({ tipo: 'hilo', id: 'zz' }, e)).toBe('zz')

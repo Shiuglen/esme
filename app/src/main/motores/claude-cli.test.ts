@@ -206,7 +206,7 @@ describe('Claude Code tal cual', () => {
   })
 
   it('la mochila justa: Claude se abre con la mente de Esme y las herramientas de trabajo, y nada más de la cuenta ni del binario', async () => {
-    // Medido en el portátil de operador: docs/resultados/2026-11-12-mochila.md y 2026-11-12-herramientas-justas.md.
+    // Medido localmente: docs/resultados/2026-11-12-mochila.md y 2026-11-12-herramientas-justas.md.
     // Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
     expect(mochilaJusta('linux')).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')])
     expect(mochilaJusta('darwin')).toEqual(mochilaJusta('linux'))

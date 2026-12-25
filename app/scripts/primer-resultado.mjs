@@ -114,7 +114,7 @@ try {
   if (!pagina) throw new Error('la ventana no apareció en 90 s')
   cdp = await conectar(pagina.webSocketDebuggerUrl)
   pasos.push({ que: 'abrir Esme', persona: 0, maquina: (Date.now() - t0) / 1000 })
-  // 9-nov: sin plantillas de serie (operador). 14-nov: la bienvenida es una sola escena, con tus IAs y la primera tarea a la
+  // Sin plantillas de serie. La bienvenida es una sola escena, con tus IAs y la primera tarea a la
   // vez, sin pulsar nada: si vuelve a haber algo que elegir antes (una plantilla, un oficio), esta espera no llega y la
   // medida cae.
   await esperar(textoVisible(/Tu primera tarea/), 60_000, 'la primera tarea de la bienvenida, sin elegir nada antes')

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,14 +35,17 @@ ITEMS, PARA = DATA / "bench" / "items.jsonl", DATA / "bench" / "parafrasis.jsonl
 HOME = DATA / "mente_v2"
 ANSWERER, JUDGE = "qwen3.5-abliterated-truthful:9b-local", "gemma3:4b"
 BUDGET, MAX_TOKENS = 1500, 160
-MD_FILES = [Path.home() / ".claude/CLAUDE.md",
-            Path.home() / ".claude/projects/-home-usuario-proyecto/memory/MEMORY.md",
-            Path.home() / ".claude/projects/-home-usuario-proyecto/memory/proyectodemo-estado-migracion.md"]
+_MD_ENV = os.environ.get("ESME_BENCH_MD_FILES", "")
+MD_FILES = [Path(p) for p in _MD_ENV.split(os.pathsep) if p.strip()] or [Path.home() / ".claude" / "CLAUDE.md"]
 MAIN = ["ia_sola", "md", "bm25", "bm25_1000", "rag_denso_eg", "contexto_largo", "daimon", "sesion"]
 ABLATIONS = ["daimon_sin_corte", "daimon_solo_original"]
-# los programas del banco del espejo (los que hay en esta máquina): el número del espejo también
+# los programas del banco del espejo (configurables por ESME_BENCH_PROGRAMS): el número del espejo también
 # entra en la corrida del examen
-PROGRAMAS_DEL_ESPEJO = ["/home/usuario/esme/app/out", "/opt/OpenCode/libffmpeg.so", "/usr/local/bin/ollama"]
+_PROG_ENV = os.environ.get("ESME_BENCH_PROGRAMS", "")
+PROGRAMAS_DEL_ESPEJO = [p for p in _PROG_ENV.split(os.pathsep) if p.strip()] or [
+    str(ROOT / "app" / "out"),
+    "/usr/local/bin/ollama",
+]
 
 
 def _para() -> dict[str, str]:

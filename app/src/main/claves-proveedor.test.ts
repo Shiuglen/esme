@@ -26,7 +26,7 @@ describe('limpiar lo que se pega', () => {
 describe('la forma de una clave', () => {
   it('una clave normal vale', () => {
     expect(problemaDeForma('openrouter', 'sk-or-v1-0123456789abcdef')).toBeNull()
-    expect(problemaDeForma('mistral', 'test0000000000000000000000000001')).toBeNull()
+    expect(problemaDeForma('mistral', 'a1b2c3d4'.repeat(4))).toBeNull()
   })
   it('vacía, demasiado corta, demasiado larga o con caracteres raros, no', () => {
     expect(problemaDeForma('openai', '')).toMatch(/vacía/)

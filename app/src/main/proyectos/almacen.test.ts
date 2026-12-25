@@ -6,9 +6,9 @@ import { Almacen } from './almacen'
 import type { EventoProyecto } from './modelo'
 import { CADENA_VACIA, leer, sellar } from './registro'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
-const nace: EventoProyecto = { tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', por: OPERADOR }
-const hilo = (id: string): EventoProyecto => ({ tipo: 'hilo', id, titulo: id, encargo: `Haz ${id}`, por: OPERADOR })
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
+const nace: EventoProyecto = { tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', por: ANA }
+const hilo = (id: string): EventoProyecto => ({ tipo: 'hilo', id, titulo: id, encargo: `Haz ${id}`, por: ANA })
 
 let dir: string
 let reloj = 0
@@ -116,7 +116,7 @@ describe('el almacén', () => {
     const a = new Almacen(dir, { ahora })
     a.crear([nace])
     const antes = statSync(join(dir, 'p1', 'eventos.jsonl')).size
-    expect(() => a.anotar('p1', [hilo('a'), { tipo: 'hilo', id: 'b', titulo: 'b', encargo: 'b', por: OPERADOR, de: 'x' } as unknown as EventoProyecto])).toThrow(/sobre/)
+    expect(() => a.anotar('p1', [hilo('a'), { tipo: 'hilo', id: 'b', titulo: 'b', encargo: 'b', por: ANA, de: 'x' } as unknown as EventoProyecto])).toThrow(/sobre/)
     expect(statSync(join(dir, 'p1', 'eventos.jsonl')).size).toBe(antes)
     expect(a.estado('p1')!.orden).toEqual([])
   })

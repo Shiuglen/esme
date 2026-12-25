@@ -15,6 +15,7 @@ Versiones exactas instaladas (`npm ls`). Ninguna obliga a abrir el código de Es
 | expo-blur | 58.0.6 | MIT | barra inferior translúcida |
 | expo-secure-store | 58.0.3 | MIT | guardar el enlace en el llavero |
 | expo-status-bar | 58.0.5 | MIT | barra de estado |
+| expo-splash-screen | 58.0.14 | MIT | pantalla de arranque clara y oscura |
 | react-native-reanimated | 4.7.1 | MIT | animar solo lo que cambia |
 | react-native-worklets | 0.13.0 | MIT | lo necesita reanimated |
 | react-native-svg | 15.16.0 | MIT | iconos |
@@ -27,5 +28,5 @@ Versiones exactas instaladas (`npm ls`). Ninguna obliga a abrir el código de Es
 ## Solo para desarrollo
 jest 30.5.2, jest-expo 58.0.14, @testing-library/react-native 14.1.0, react-test-renderer 19.3.0, @types/jest 30.0.0, @types/react 19.3.0 (MIT); typescript 7.0.2 y playwright-core 1.65.1 (Apache-2.0; playwright-core solo maneja el Chrome que ya hay para las capturas, no descarga navegadores).
 
-## Icono
-`assets/icono.svg`: dibujo propio, **provisional**.
+## Icono y tipografía
+Icono **neutro y pendiente de la marca nueva** (`nueva/marca`): la palabra «esme» en **Geist SemiBold** (SIL Open Font License 1.1, copia en `assets/fuentes/` con su licencia; viene de `@fontsource/geist` 5.3.0). Se genera con `scripts/icono.sh`. El dibujo del concepto A se descartó durante el diseño inicial.

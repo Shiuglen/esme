@@ -102,7 +102,7 @@ export function VistaAvionicaEquipo({
   const nodoFaro = nodos.remotos[0] ?? {
     id: "nodo-133-faro",
     ip: "10.0.0.20",
-    usuario: "ice",
+    usuario: "ops",
     rol: "Faro 24/7 + Enjambre + CRDT",
     estado: "listo-para-llave-ssh",
     comandoPreparacion: "ssh-copy-id ops@10.0.0.20",

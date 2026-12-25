@@ -2,7 +2,7 @@
 
 > **Estado:** propuesta para el creador. **No toca la interfaz de producción.** El prototipo vive en el laboratorio:
 > `http://localhost:5173/laboratorio.html?pieza=noctiluca` (`&tema=dia`, `&piel=arroz`, `&piel=ambar`, `&reposo=1`).
-> Código: `app/src/renderer/laboratorio/noctiluca/` (tokens, membrete y pieza, con sus pruebas). Capturas: `docs/resultados/2026-10-25-noctiluca/`.
+> Código: `app/src/renderer/laboratorio/noctiluca/` (tokens, membrete y pieza, con sus pruebas).
 > **Sustituiría a** la piel de casa actual (`PIEL_BASE` en `tinta/piel.ts`), y es compatible con ella: habla los mismos roles.
 
 ## 0. En una frase
@@ -87,7 +87,7 @@ entrar en la Tienda tal cual, y una de Esme salir a Figma.
 ## 4. Tipografía: tres voces y ejes que significan
 | Voz | Letra | Para qué | Eje que manda |
 |---|---|---|---|
-| **Títulos y cifras** | Fraunces (variable: `opsz`, `wght`, `SOFT`, `WONK`) | el saludo, las cifras tabulares | `SOFT` = `--n-suavidad`: **la tinta que siente** (blanda en calma, firme cuando trabaja) |
+| **Títulos y cifras** | Fraunces (variable: `opsz`, `wght`, `SOFT`, `WONK`) | el saludo, las cifras tabulares | `SOFT` = `--n-suavidad`: **la tinta que siente** (blanda en calma, sólida cuando trabaja) |
 | **La voz de Esme** | Newsreader (`opsz`) | las respuestas: se leen como una carta | `opsz` 18: hecha para leer en largo |
 | **La máquina** | Instrument Sans (`wdth`) | etiquetas, botones, frases del trabajo | `wdth` = `--n-ancho`: **la densidad también se lee en la letra**, no solo en el espacio |
 | **Código y hechos** | JetBrains Mono | rutas, órdenes, la piel Ámbar entera | — |
@@ -204,6 +204,4 @@ Linear ni nadie: se toma la idea (la contención) y se hace con lo que solo Esme
 - Paper Shaders (los shaders del fondo, ya instalados): https://shaders.paper.design/grain-gradient
 - OKLab/OKLCH, Björn Ottosson: https://bottosson.github.io/posts/oklab/
 - Color relativo en CSS (`oklch(from …)`): https://blog.openreplay.com/css-relative-color-syntax/
-- Lo ya absorbido: `docs/superpowers/specs/2026-10-12-tinta-y-luz.md`, `2026-10-17-pieles.md`,
-  `docs/investigacion/fyp-2026-10-12-biblioteca.md` (lo impreso vence a lo brillante; la cascada de Rex/Charm y
-  @sergiorocaa; los registros que se leen como frases).
+- Especificaciones relacionadas: `docs/superpowers/specs/2026-10-12-tinta-y-luz.md`, `2026-10-17-pieles.md`.

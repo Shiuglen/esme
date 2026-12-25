@@ -30,8 +30,8 @@ describe('qué buscador se usa', () => {
   })
   it('con un SearXNG propio, ese', async () => {
     const f = vi.fn(async () => json({ results: [{ title: 'S', url: 'https://s.dev', content: 'c' }] }))
-    const r = await buscarWeb('hola', { searxng: 'http://10.0.0.10:8888/' }, f as unknown as typeof fetch)
-    expect(r.fuente).toBe('SearXNG'); expect((f.mock.calls[0] as unknown as [string])[0]).toBe('http://10.0.0.10:8888/search?q=hola&format=json')
+    const r = await buscarWeb('hola', { searxng: 'http://198.51.100.10:8888/' }, f as unknown as typeof fetch)
+    expect(r.fuente).toBe('SearXNG'); expect((f.mock.calls[0] as unknown as [string])[0]).toBe('http://198.51.100.10:8888/search?q=hola&format=json')
   })
   it('si la Wikipedia en español no encuentra nada, busca en la inglesa', async () => {
     const f = vi.fn(async (u: string) => json(u.includes('es.wikipedia') ? { query: { search: [] } } : { query: { search: [{ title: 'Ada Lovelace', snippet: 's' }] } }))

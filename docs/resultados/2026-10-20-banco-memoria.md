@@ -1,7 +1,5 @@
 # El banco de la memoria: Esme contra mem0, medidos con las mismas reglas (2026-10-20)
 
-> Taller `taller-01`. Encargo: la Palanca 5 de la tesis de escala («añadir Mem0/Hindsight al banco del
-> examen»).
 > Pregunta: **con el mismo corpus, las mismas preguntas y el mismo presupuesto de contexto, ¿qué
 > encuentra la memoria de Esme y qué encuentra la memoria de la industria?**
 >
@@ -24,8 +22,7 @@ memorias se miden **igual en todo lo que se puede igualar**:
 | **Codificador** | **El de Esme**: la Lente propia (EmbeddingGemma-300M int8 con ONNX Runtime) |
 
 Lo último es lo más importante para que la cuenta signifique algo: **las dos memorias buscan con los
-mismos vectores**. mem0 traería el suyo (por Ollama), pero el Ollama de esta máquina está roto y Esme
-ya no depende de él. Así que el embedder de mem0 se sustituye por la Lente de Esme y lo que se mide
+mismos vectores**. En lugar de usar Ollama (del que Esme ya no depende), el embedder de mem0 se sustituye por la Lente de Esme y lo que se mide
 es **la recuperación**, no quién codifica mejor.
 
 ## 1. Cómo se midió mem0
@@ -43,8 +40,8 @@ Se usa **mem0 tal cual**, en local, con su propio almacén y su propia búsqueda
   actualizar o borrar; con 5.768 recuerdos eso costaría una hora con un 9B local y mediría otra
   cosa. **Lo que se compara es la recuperación**: qué encuentra cada memoria cuando le preguntas.
   Es la parte que las dosaszugan en el mismo instante.
-- **Sin rerank con LLM**: mem0 puede reordenar con un LLM, pero aquí no hay ninguno disponible
-  (Ollama roto); se usa su configuración por defecto, que es la que la gente usa.
+- **Sin rerank con LLM**: mem0 puede reordenar con un LLM, pero aquí no se usa ninguno en local;
+  se usa su configuración por defecto, que es la que la gente usa.
 
 ## 2. El resultado
 

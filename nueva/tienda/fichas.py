@@ -7,7 +7,7 @@ from pathlib import Path
 
 CASA = Path.home()
 AQUI = Path(__file__).resolve().parent
-INV = Path("/tmp/claude-1000/esme-scratch/scratchpad/inventario.json")
+INV = Path(os.environ.get("ESME_TIENDA_INVENTARIO") or (Path.cwd() / "inventario.json"))
 CAB = re.compile(r"^---\s*\n(.*?)\n---", re.S)
 SECRETO = [re.compile(p) for p in (r"sk-[A-Za-z0-9_\-]{12,}", r"ghp_[A-Za-z0-9]{8,}", r"Bearer\s+[A-Za-z0-9._\-]{8,}", r"token=[^\s&\"')]+")]
 IMG = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}

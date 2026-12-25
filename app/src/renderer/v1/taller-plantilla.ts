@@ -1,4 +1,4 @@
-// El Taller de la plantilla (spec v1, lo que operador más insiste): la persona edita la capa de su plantilla sin tocar código.
+// El Taller de la plantilla (spec v1): la persona edita la capa de su plantilla sin tocar código.
 // Puro: compone la capa sobre la original en vivo, valida al exportar con las reglas que ya tiene la app (oficio, carácter,
 // órdenes y lienzo de partida), bifurca en una plantilla local («Hacerla mía») y vuelve a la original por parte. La capa
 // (CapaPlantilla) es más ancha que la del carácter: también cambia las secciones, las órdenes y el lienzo de partida.

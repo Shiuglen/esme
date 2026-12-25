@@ -1,6 +1,6 @@
 # Las herramientas justas de cada tarea, medidas (12-nov-2026)
 
-**Qué se midió.** En el PC de operador, con `scripts/mochila_sesiones.py` y en tres pasadas: cuántas fichas lleva la primera llamada de una sesión de Claude Code (2.1.319, su cuenta, una carpeta vacía, las órdenes del Taller y la pregunta «Responde solo con la palabra: ok») según qué herramientas se le dejan, y cuánto añade cada una. Solo nombres y cifras, nunca el texto. Sigue a [`2026-11-12-mochila.md`](2026-11-12-mochila.md).
+**Qué se midió.** En local, con `scripts/mochila_sesiones.py` y en tres pasadas: cuántas fichas lleva la primera llamada de una sesión de Claude Code (2.1.319, una carpeta vacía, las órdenes del Taller y la pregunta «Responde solo con la palabra: ok») según qué herramientas se le dejan, y cuánto añade cada una. Solo nombres y cifras, nunca el texto. Sigue a [`2026-11-12-mochila.md`](2026-11-12-mochila.md).
 
 **Lo que pesa, abierto como lo abre una persona desde su escritorio.**
 
@@ -55,7 +55,7 @@
 **Cuánto es.** 4.561 fichas menos por llamada. En una tarea de 20 llamadas, cargar y releer la base pasa de unas 62.000 fichas equivalentes a unas 48.000 (escribir a 1,25 y releer a 0,1). Es poco al lado de la PR #45 (de 61.384 a 19.765). Lo que más vale es que la cifra ya no depende de desde dónde se abra Esme ni de lo que el binario añada mañana.
 
 **Lo que no se midió.**
-- Una tarea real del Taller con la lista. Las pruebas usan un binario de mentira; falta una tarea de verdad en el PC de operador.
+- Una tarea real del Taller con la lista. Las pruebas usan un binario de mentira; falta una tarea de verdad de extremo a extremo.
 - Windows: si allí el binario busca con `Glob` y `Grep`.
 - La base con la mente de Esme conectada.
 - Por qué queda fuera cada herramienta sale de leer cómo atiende Esme los permisos y los turnos, no de un fallo observado.

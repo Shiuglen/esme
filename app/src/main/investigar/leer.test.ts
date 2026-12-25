@@ -6,7 +6,7 @@ const respuesta = (cuerpo: string, o: { status?: number; tipo?: string; url?: st
 
 describe('leer una fuente', () => {
   it('no entra en tu ordenador ni en tu red', () => {
-    for (const u of ['http://localhost:8080/', 'http://127.0.0.1/', 'http://10.0.0.5/', 'http://192.168.1.1/', 'http://172.20.0.1/', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://router.local/', 'http://100.101.1.1/', 'nada'])
+    for (const u of ['http://localhost:8080/', 'http://127.0.0.1/', 'http://10.0.0.5/', 'http://192.168.1.1/', 'http://172.16.0.1/', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://router.local/', 'http://100.101.1.1/', 'nada'])
       expect(esDireccionPrivada(u), u).toBe(true)
     for (const u of ['https://www.boe.es/x', 'https://172.15.0.1/', 'https://8.8.8.8/'])
       expect(esDireccionPrivada(u), u).toBe(false)

@@ -85,7 +85,7 @@ export function Emparejar({ enlazar, alTerminar, buscar = buscarOrdenadores, ini
 
         <Tarjeta style={{ gap: 10 }}>
           <Texto v="etiqueta" suave>PASO 1</Texto>
-          <Texto>En tu ordenador, pide «enlazar un teléfono» (<Texto v="mono">esme-movil emparejar</Texto>). Saldrá un cuadro de puntos y tendrás 5 minutos para leerlo.</Texto>
+          <Texto>En tu ordenador, abre la Terminal y escribe <Texto v="mono">esme-movil emparejar</Texto>. Saldrá un cuadro de puntos y tendrás 5 minutos para leerlo.</Texto>
           <Texto v="etiqueta" suave style={{ marginTop: 6 }}>PASO 2</Texto>
           <Texto>Lee ese cuadro con la cámara de este teléfono.</Texto>
         </Tarjeta>
@@ -141,12 +141,12 @@ export function Emparejar({ enlazar, alTerminar, buscar = buscarOrdenadores, ini
             <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}><ActivityIndicator color={t.suave} /><Texto suave>Buscando…</Texto></View>
           ) : busqueda.hallados.length > 0 ? (
             <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
-              {busqueda.hallados.map((h) => <Texto key={h.nombre}>Lo encontré: «{h.nombre}»</Texto>)}
+              {busqueda.hallados.map((h) => <Texto key={h.nombre}>Aparece en esta red: «{h.nombre}»</Texto>)}
               <Texto v="pie" tenue>Si sale aquí, el teléfono y el ordenador están en la misma red.</Texto>
             </View>
           ) : (
             <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
-              <Texto suave>No lo encontré en esta red.</Texto>
+              <Texto suave>No aparece en esta red.</Texto>
               <Texto v="pie" tenue>Mira que el teléfono y el ordenador usen el mismo wifi y que el ordenador esté encendido. Aun así puedes enlazar con el código.</Texto>
             </View>
           )}

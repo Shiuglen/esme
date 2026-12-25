@@ -5,11 +5,14 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, existsSync, readlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { instalarPropuesta } from './propuesta'
+
+const RAIZ = fileURLToPath(new URL('../../../../', import.meta.url))
 
 const py = `
 import sys, json, tempfile, pathlib
-sys.path.insert(0, '/home/usuario/esme')
+sys.path.insert(0, ${JSON.stringify(RAIZ)})
 from tests.fakes import fake_encoder
 from daimon.home import Home
 from daimon.ingest import Event
@@ -29,8 +32,8 @@ print(json.dumps(propuesta(h)["repeticiones"][0]["borrador"], ensure_ascii=False
 
 // El puente sólo se prueba donde está la mente (este equipo). En otro sitio, se salta:
 // la puerta de la app no puede depender de Python.
-const VENT = '/home/usuario/esme/.venv/bin/python'
-const HAY_MENTE = existsSync(VENT) && existsSync('/home/usuario/esme/daimon/repeticion.py')
+const VENT = process.env.ESME_PYTHON ?? join(RAIZ, '.venv', 'bin', 'python')
+const HAY_MENTE = existsSync(VENT) && existsSync(join(RAIZ, 'daimon', 'repeticion.py'))
 
 describe.skipIf(!HAY_MENTE)('el puente entre la mente y la app', () => {
   it('lo que la mente propone, la app lo instala sin tocar una coma', () => {

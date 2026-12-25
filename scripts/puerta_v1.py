@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """La puerta de la v1, leída con los registros de los probadores.
 
-`docs/V1.md` fija la puerta: **3 de 5 personas aplican y conservan al menos un resultado en 3 días distintos de la
-primera semana, sin ayuda de operador.** Cada probador enciende en su Esme el registro local de la prueba (en la bienvenida
+La puerta de la v1 exige: **3 de 5 personas aplican y conservan al menos un resultado en 3 días distintos de la
+primera semana, sin ayuda del equipo.** Cada probador enciende en su Esme el registro local de la prueba (en la bienvenida
 o en Ajustes › Sistema); la app apunta en `<datos de Esme>/registro/prueba.jsonl` cuándo abre Esme y cuándo lanza,
 aplica o deshace una tarea, cuándo salta el relevo y cuándo algo falla, sin texto: ni encargos, ni rutas, ni mensajes.
-El fichero no sale de su ordenador; si quiere, se lo manda a operador. Este script lee esos ficheros y dice si la puerta
+El fichero no sale de su ordenador; si quiere, se lo manda al mantenedor. Este script lee esos ficheros y dice si la puerta
 pasa. Cuesta 0 € y 0 tokens.
 
 Las reglas, una a una:
@@ -15,7 +15,7 @@ Las reglas, una a una:
 - **El día** es el de su reloj (`dia` en cada línea), no la hora universal: lo que aplica a las 00:30 de su miércoles
   cuenta para el miércoles.
 - **Conservar** es aplicar y no deshacer: si la misma tarea se deshace después (ese día u otro), ese resultado no cuenta.
-- **Sin ayuda de operador**: después de instalar, operador no ayuda; si ayuda, lo apunta en un fichero de ayudas (`persona día
+- **Sin ayuda del equipo**: después de instalar, el mantenedor no ayuda; si ayuda, lo apunta en un fichero de ayudas (`persona día
   nota`, una por línea, `#` para comentarios) y ese día no cuenta para esa persona.
 - Cada fichero es una persona; su nombre es el del fichero (`ana.jsonl` → ana). Un `prueba.jsonl` toma el nombre de
   su carpeta.
@@ -54,7 +54,7 @@ class Persona:
     nombre: str
     primer_dia: str | None = None
     dias_con_resultado: list[str] = field(default_factory=list)   # dentro de la semana, sin los días con ayuda
-    dias_con_ayuda: list[str] = field(default_factory=list)       # los que se quitaron por ayuda de operador
+    dias_con_ayuda: list[str] = field(default_factory=list)       # los que se quitaron por ayuda del equipo
     fuera_de_la_semana: list[str] = field(default_factory=list)   # resultados conservados después del día 7
     pasa: bool = False
     volvio_al_dia_siguiente: bool = False
@@ -201,7 +201,7 @@ def informe(puerta: Puerta) -> str:
         if p.fallos:
             detalle.append("fallos: " + ", ".join(f"{n} de {c}" for c, n in p.fallos.items()))
         if p.dias_con_ayuda:
-            detalle.append(f"no cuentan por ayuda de operador: {_dias(p.dias_con_ayuda)}")
+            detalle.append(f"no cuentan por ayuda del equipo: {_dias(p.dias_con_ayuda)}")
         if p.fuera_de_la_semana:
             detalle.append(f"después de la primera semana: {_dias(p.fuera_de_la_semana)}")
         if p.lineas_saltadas:
@@ -225,7 +225,7 @@ def _rutas(entradas: list[str]) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="La puerta de la v1, leída con los registros de los probadores.")
     ap.add_argument("registros", nargs="+", help="ficheros .jsonl o carpetas que los tienen")
-    ap.add_argument("--ayudas", type=Path, help="las veces que operador ayudó: «persona día nota» por línea")
+    ap.add_argument("--ayudas", type=Path, help="las veces que el equipo ayudó: «persona día nota» por línea")
     ap.add_argument("--json", action="store_true", help="la salida en JSON")
     a = ap.parse_args(argv)
     rutas = _rutas(a.registros)

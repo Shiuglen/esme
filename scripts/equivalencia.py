@@ -13,12 +13,18 @@ Uso: python3 scripts/equivalencia.py [uso.jsonl] [modelsdev.json]
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-USO = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/usuario/.config/daimon-app/uso.jsonl")
-CATALOGO = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/opencode/modelsdev.json")
+CONFIG_DIR = Path(
+    os.environ.get("ESME_APP_DATA")
+    or (Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "daimon-app")
+)
+USO = Path(sys.argv[1]) if len(sys.argv) > 1 else CONFIG_DIR / "uso.jsonl"
+CATALOGO = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tempfile.gettempdir()) / "opencode" / "modelsdev.json"
 
 # modelo usado -> (id en models.dev de su versión de pago, proveedor de esa versión).
 # None = no tiene equivalente de pago: no se cuenta en el total.

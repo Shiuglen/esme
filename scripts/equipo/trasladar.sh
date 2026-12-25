@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lleva la mente de equipo de un servidor a otro sin perder nada (recuerdos, miembros, el token del dueño).
 #
-#   scripts/equipo/trasladar.sh ubuntu@10.0.0.10 root@nuevo.servidor --direccion https://equipo.ejemplo [--llave f]
+#   scripts/equipo/trasladar.sh user@198.51.100.10 user@nuevo.example.com --direccion https://equipo.example.com [--llave f]
 #
 # 1) monta el cerebro en el nuevo (desplegar.sh), 2) para el viejo, 3) copia /srv/esme-equipo,
 # 4) arranca el nuevo con la dirección nueva. Los miembros conservan sus tokens: sólo cambia la

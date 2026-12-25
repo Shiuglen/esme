@@ -5,7 +5,7 @@ import { CADENA_VACIA, GENESIS, huella, leer, sellar, type Cadena, type Sellable
 import { reducir } from './reductor'
 
 const FIX = join(__dirname, 'fixtures')
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 
 /** Sella una lista de eventos (cada uno con su aparato) y devuelve el texto y la cadena. */
 function escribir(evs: Array<[Sellable, string]>, c: Cadena = CADENA_VACIA) {
@@ -15,8 +15,8 @@ function escribir(evs: Array<[Sellable, string]>, c: Cadena = CADENA_VACIA) {
 }
 const base: Array<[Sellable, string]> = [
   [{ tipo: 'dueno', sesion: 'p1', ts: 10 }, 'pc'],
-  [{ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', por: OPERADOR, ts: 11 }, 'pc'],
-  [{ tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'Haz A', por: OPERADOR, ts: 12 }, 'pc'],
+  [{ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', por: ANA, ts: 11 }, 'pc'],
+  [{ tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'Haz A', por: ANA, ts: 12 }, 'pc'],
   [{ tipo: 'hilo-estado', hilo: 'a', estado: 'trabajando', ts: 13 }, 'pc'],
 ]
 
@@ -30,8 +30,8 @@ describe('el registro es el del contrato de sesiones del kit', () => {
     expect(l.valida).toBe(true)
     expect(l.cadena.cabeza).toBe(cabeza)
     expect(l.sesion).toBe('p-kit')
-    // el traspaso y el dueño que llega son del registro: el proyecto no los ve, pero la época sube y escribe el 101
-    expect(l.cadena).toMatchObject({ epoca: 2, dueno: 'servidor-remoto', cerrada: false })
+    // el traspaso y el dueño que llega son del registro: el proyecto no los ve, pero la época sube y escribe el servidor
+    expect(l.cadena).toMatchObject({ epoca: 2, dueno: 'servidor-equipo', cerrada: false })
     expect(l.mudandose).toBeNull()
     expect(l.eventos.map((e) => [e.n, e.tipo, e.ts])).toEqual([[1, 'proyecto', 1001], [2, 'hilo', 1002], [3, 'hilo-estado', 1003], [4, 'nota', 1004], [7, 'hilo-estado', 1007]])
     expect(reducir(l.eventos)!.hilos.a.estado).toBe('hecho')
@@ -57,7 +57,7 @@ describe('el registro es el del contrato de sesiones del kit', () => {
 
 describe('sellar: un solo escritor', () => {
   it('lo primero es un dueño', () => {
-    expect(() => sellar(CADENA_VACIA, { tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: OPERADOR }, 'pc')).toThrow(/dueno/)
+    expect(() => sellar(CADENA_VACIA, { tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: ANA }, 'pc')).toThrow(/dueno/)
   })
   it('solo escribe el dueño, y tras el cierre solo cabe un dueño que lo reabra', () => {
     const { cadena } = escribir(base)

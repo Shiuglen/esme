@@ -139,8 +139,10 @@ export class Contador {
     try { caja = deBase64(base64); } catch { return undefined; }
     const x = nacl.secretbox.open(caja, this.nonce(this.n), this.clave);
     if (!x) return undefined;
+    let texto: string;
+    try { texto = deUtf8(x); } catch { return undefined; } // bien cifrado pero no es texto: se trata como mensaje roto, nunca como excepción
     this.n++;
-    return deUtf8(x);
+    return texto;
   }
   get contador(): number { return this.n; }
 }

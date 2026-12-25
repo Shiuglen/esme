@@ -14,7 +14,7 @@ import { hacerCorrer, notaDeNoche, PARADA, sesionDeNoche, type DepsCorrer } from
 import { ordenPermitida } from './valla'
 
 const IA = 'openrouter/qwen/qwen3-coder:free'
-const PY = '/home/operador/Daimon/.venv/bin/python'
+const PY = '/home/usuario/esme/.venv/bin/python'
 const tarea = (x: Partial<TareaBanco> = {}): TareaBanco => ({
   id: 'suma', commit: 'a'.repeat(40), fecha: '2026-11-13', titulo: 'Arregla suma', encargo: 'Arregla suma: resta en vez de sumar.', tipo: 'arreglar', lenguaje: 'ts', grupo: 'vista',
   pruebas: ['app/src/suma.test.ts'], f2p: ['suma suma dos números'], total: 2, sesion: null, tamano: { lineas: 1, ficheros: 1 }, ...x,
@@ -55,7 +55,7 @@ const llama = (id: string, toolName: string, input: unknown) => [{ type: 'stream
 const dice = (texto: string) => [{ type: 'stream-start', warnings: [] }, { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: texto }, { type: 'text-end', id: 't' },
   { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage: usoModelo }]
 const guion = (pasos: unknown[][]) => { let n = 0; return new MockLanguageModelV4({ provider: 'openrouter', modelId: IA, doStream: async () => flujo(pasos[Math.min(n++, pasos.length - 1)]) }) }
-const git = (repo: string, ...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=operador', '-c', 'user.email=usuario@localhost', ...args], { encoding: 'utf8' }).trim()
+const git = (repo: string, ...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=usuario', '-c', 'user.email=usuario@local', ...args], { encoding: 'utf8' }).trim()
 
 const uso = (o: Abierta, entrada: number, salida: number, cache?: { cacheLectura: number; cacheEscritura: number }) =>
   o.alEvento({ tipo: 'uso', entrada, salida, pensamiento: 0, ...cache, modo: 'acumulado', llamadas: 1 } as EventoMotor)
@@ -203,7 +203,7 @@ describe('la nota de noche', () => {
     const py = notaDeNoche(tarea({ lenguaje: 'py', pruebas: ['tests/test_recall.py'] }), PY).split('\n').pop()!
     expect(py).toBe(`${PY} -m pytest -q tests/test_recall.py`)
     expect(ordenPermitida(py, { programas: [PY] })).toEqual({ si: true })
-    const raro = '/home/operador/Mis cosas/python'
+    const raro = '/home/usuario/Mis cosas/python'
     expect(ordenPermitida(notaDeNoche(tarea({ lenguaje: 'py', pruebas: ['tests/test_x.py'] }), raro).split('\n').pop()!, { programas: [raro] })).toEqual({ si: true })
     expect(notaDeNoche(tarea({ lenguaje: 'py', pruebas: ['tests/test_x.py'] })).split('\n').pop()).toBe('python3 -m pytest -q tests/test_x.py')
   })

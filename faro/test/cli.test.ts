@@ -46,7 +46,7 @@ const registroDe = (correo: string, evento: string) => todos<{ actor_id: string 
 
 beforeAll(() => {
   datos = mkdtempSync(join(tmpdir(), 'faro-cli-'))
-  expect(faro('crear-creador', '--correo', 'usuario@viejo.com', '--nombre', 'Operador').codigo).toBe(0)
+  expect(faro('crear-creador', '--correo', 'eva@viejo.example', '--nombre', 'Eva').codigo).toBe(0)
   ctx = crearContexto({ ...leerConfig({ FARO_URL: URL_FARO, FARO_DATOS: datos }), proxyConfiable: true }, { cartero })
   app = crearApp(ctx)
 })
@@ -58,38 +58,38 @@ afterAll(() => {
 
 describe('un creador perdido o robado se puede sacar', () => {
   it('quitar-creador se niega si es el único creador (antes hay que nombrar otro)', () => {
-    const r = faro('quitar-creador', '--correo', 'usuario@viejo.com')
+    const r = faro('quitar-creador', '--correo', 'eva@viejo.example')
     expect(r.codigo).toBe(1)
     expect(r.salida).toMatch(/único creador/)
     expect(r.salida).toMatch(/crear-creador --correo/)
-    expect(porCorreo(ctx, 'usuario@viejo.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(porCorreo(ctx, 'eva@viejo.example')).toMatchObject({ papel: 'creador', estado: 'activa' })
   })
 
   it('crear-creador avisa de que ya hay otro creador y dice cómo quitarlo', () => {
-    const r = faro('crear-creador', '--correo', 'usuario@nuevo.com', '--nombre', 'Operador')
+    const r = faro('crear-creador', '--correo', 'eva@nuevo.example', '--nombre', 'Eva')
     expect(r.codigo).toBe(0)
-    expect(r.salida).toContain('usuario@viejo.com')
-    expect(r.salida).toMatch(/quitar-creador --correo usuario@viejo\.com/)
+    expect(r.salida).toContain('eva@viejo.example')
+    expect(r.salida).toMatch(/quitar-creador --correo eva@viejo\.example/)
   })
 
   it('quitar-creador lo deja en usuario, lo suspende y le cierra todo: la web y sus Esme conectadas', async () => {
-    const ladron = dentro('usuario@viejo.com')
+    const ladron = dentro('eva@viejo.example')
     expect((await ladron.get('/panel/personas')).status).toBe(200)
-    expect(abiertas('usuario@viejo.com')).toBeGreaterThanOrEqual(2)
-    const r = faro('quitar-creador', '--correo', 'usuario@viejo.com')
+    expect(abiertas('eva@viejo.example')).toBeGreaterThanOrEqual(2)
+    const r = faro('quitar-creador', '--correo', 'eva@viejo.example')
     expect(r.codigo, r.salida).toBe(0)
-    expect(porCorreo(ctx, 'usuario@viejo.com')).toMatchObject({ papel: 'usuario', estado: 'suspendida' })
-    expect(abiertas('usuario@viejo.com')).toBe(0)
+    expect(porCorreo(ctx, 'eva@viejo.example')).toMatchObject({ papel: 'usuario', estado: 'suspendida' })
+    expect(abiertas('eva@viejo.example')).toBe(0)
     expect((await ladron.get('/panel/personas')).status).toBe(303)
     // El nuevo sigue siendo creador.
-    expect(porCorreo(ctx, 'usuario@nuevo.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(porCorreo(ctx, 'eva@nuevo.example')).toMatchObject({ papel: 'creador', estado: 'activa' })
     // Y el registro dice que lo hizo la línea de órdenes.
-    expect(registroDe('usuario@viejo.com', 'papel_cambiado').at(-1)!.actor_id).toBe('linea-de-ordenes')
-    expect(registroDe('usuario@viejo.com', 'estado_cambiado').at(-1)!.actor_id).toBe('linea-de-ordenes')
+    expect(registroDe('eva@viejo.example', 'papel_cambiado').at(-1)!.actor_id).toBe('linea-de-ordenes')
+    expect(registroDe('eva@viejo.example', 'estado_cambiado').at(-1)!.actor_id).toBe('linea-de-ordenes')
   })
 
   it('quitar-creador no toca a quien no es creador', () => {
-    const r = faro('quitar-creador', '--correo', 'usuario@viejo.com')
+    const r = faro('quitar-creador', '--correo', 'eva@viejo.example')
     expect(r.codigo).toBe(1)
     expect(r.salida).toMatch(/no es creador/)
   })
@@ -104,20 +104,20 @@ describe('un creador perdido o robado se puede sacar', () => {
     expect((await ana.get('/cuenta')).status).toBe(303)
     expect(registroDe('ana@ejemplo.com', 'estado_cambiado').at(-1)!.actor_id).toBe('linea-de-ordenes')
 
-    dentro('usuario@nuevo.com')
-    const s = faro('suspender', '--correo', 'usuario@nuevo.com')
+    dentro('eva@nuevo.example')
+    const s = faro('suspender', '--correo', 'eva@nuevo.example')
     expect(s.codigo, s.salida).toBe(0)
     expect(s.salida).toMatch(/crear-creador/) // era el único creador activo: dice cómo volver a tener uno
-    expect(abiertas('usuario@nuevo.com')).toBe(0)
+    expect(abiertas('eva@nuevo.example')).toBe(0)
     // crear-creador la reactiva (y lo anota).
-    expect(faro('crear-creador', '--correo', 'usuario@nuevo.com').codigo).toBe(0)
-    expect(porCorreo(ctx, 'usuario@nuevo.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
-    expect(registroDe('usuario@nuevo.com', 'estado_cambiado').at(-1)).toMatchObject({ actor_id: 'linea-de-ordenes', datos: JSON.stringify({ estado: 'activa' }) })
+    expect(faro('crear-creador', '--correo', 'eva@nuevo.example').codigo).toBe(0)
+    expect(porCorreo(ctx, 'eva@nuevo.example')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(registroDe('eva@nuevo.example', 'estado_cambiado').at(-1)).toMatchObject({ actor_id: 'linea-de-ordenes', datos: JSON.stringify({ estado: 'activa' }) })
   })
 
   it('lo que dejó hecho el creador robado se corta con él: sus llaves de publicar y sus invitaciones sin usar', async () => {
-    expect(faro('crear-creador', '--correo', 'usuario@robado.com').codigo).toBe(0)
-    const ladron = dentro('usuario@robado.com')
+    expect(faro('crear-creador', '--correo', 'eva@robado.example').codigo).toBe(0)
+    const ladron = dentro('eva@robado.example')
     // El ladrón se deja una llave de publicar, una invitación sin usar y otra que su cómplice ya aceptó.
     const html = await (await ladron.formulario('/panel/llaves', { nombre: 'mía' })).text()
     const llave = html.match(/faro_pub_[\w-]+/)![0]
@@ -129,7 +129,7 @@ describe('un creador perdido o robado se puede sacar', () => {
     ejecutar(ctx.db, `insert into versiones (id, producto, canal, version, serie, manifiesto, firma, estado, porcentaje, creada_en)
       values ('v_robada', 'esme', 'estable', '9.9.9', 99, '{}', 'x', 'completa', 100, 0)`)
 
-    const r = faro('quitar-creador', '--correo', 'usuario@robado.com')
+    const r = faro('quitar-creador', '--correo', 'eva@robado.example')
     expect(r.codigo, r.salida).toBe(0)
     // Dice qué cortó y qué ya no se puede deshacer (la invitación usada: hay que mirar esa cuenta).
     expect(r.salida).toMatch(/«mía»/)
@@ -145,15 +145,15 @@ describe('un creador perdido o robado se puede sacar', () => {
     expect((await complice.formulario(`/invitacion/${tokenDe('complice@ejemplo.com')}`, {})).status).toBe(410)
     expect(porCorreo(ctx, 'complice@ejemplo.com')).toBeUndefined()
     // Todo queda en el registro, hecho por la línea de órdenes.
-    expect(registroDe('usuario@robado.com', 'llave_api_revocada').at(-1)!.actor_id).toBe('linea-de-ordenes')
-    expect(registroDe('usuario@robado.com', 'invitacion_anulada').map((x) => [x.actor_id, JSON.parse(x.datos).correo])).toEqual([['linea-de-ordenes', 'complice@ejemplo.com']])
+    expect(registroDe('eva@robado.example', 'llave_api_revocada').at(-1)!.actor_id).toBe('linea-de-ordenes')
+    expect(registroDe('eva@robado.example', 'invitacion_anulada').map((x) => [x.actor_id, JSON.parse(x.datos).correo])).toEqual([['linea-de-ordenes', 'complice@ejemplo.com']])
   })
 
   it('suspender también corta lo que esa cuenta dejó hecho', async () => {
-    expect(faro('crear-creador', '--correo', 'usuario@otro.com').codigo).toBe(0)
-    const otro = dentro('usuario@otro.com')
+    expect(faro('crear-creador', '--correo', 'eva@otro.example').codigo).toBe(0)
+    const otro = dentro('eva@otro.example')
     const llave = (await (await otro.formulario('/panel/llaves', { nombre: 'otra' })).text()).match(/faro_pub_[\w-]+/)![0]
-    const r = faro('suspender', '--correo', 'usuario@otro.com')
+    const r = faro('suspender', '--correo', 'eva@otro.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(r.salida).toMatch(/«otra»/)
     const retirar = await app.request(`${URL_FARO}/v1/versiones/v_robada/retirar`, { method: 'POST', headers: { authorization: `Bearer ${llave}`, 'x-forwarded-for': '203.0.113.66' } })
@@ -161,8 +161,8 @@ describe('un creador perdido o robado se puede sacar', () => {
   })
 
   it('dice a quién subió de papel, cambió de plan, reactivó o suspendió desde el panel, y cómo deshacerlo', async () => {
-    expect(faro('crear-creador', '--correo', 'usuario@ladron.com').codigo).toBe(0)
-    const ladron = dentro('usuario@ladron.com')
+    expect(faro('crear-creador', '--correo', 'eva@ladron.example').codigo).toBe(0)
+    const ladron = dentro('eva@ladron.example')
     const cuate = obtenerOCrear(ctx, 'cuate@ejemplo.com', { via: 'prueba' }).usuario
     const dormido = obtenerOCrear(ctx, 'dormido@ejemplo.com', { via: 'prueba' }).usuario
     const leal = obtenerOCrear(ctx, 'leal@ejemplo.com', { via: 'prueba' }).usuario
@@ -174,7 +174,7 @@ describe('un creador perdido o robado se puede sacar', () => {
     expect((await ladron.formulario(`/panel/personas/${leal.id}`, { estado: 'suspendida' })).status).toBe(303)
     expect(porCorreo(ctx, 'cuate@ejemplo.com')!.papel).toBe('equipo')
 
-    const r = faro('quitar-creador', '--correo', 'usuario@ladron.com')
+    const r = faro('quitar-creador', '--correo', 'eva@ladron.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(r.salida).toMatch(/cuate@ejemplo\.com/)
     expect(r.salida).toMatch(/papel → equipo/)
@@ -184,10 +184,10 @@ describe('un creador perdido o robado se puede sacar', () => {
     expect(r.salida).toMatch(/leal@ejemplo\.com/)
     expect(r.salida).toMatch(/reactíva/i)
     // Lo que hizo la línea de órdenes (al quitarle el papel y suspenderlo) no sale como «cambio de esta cuenta».
-    expect(r.salida).not.toMatch(/usuario@ladron\.com \(hoy/)
+    expect(r.salida).not.toMatch(/eva@ladron\.example \(hoy/)
 
     // Y suspender a esa misma cuenta otra vez lo vuelve a decir (también sirve para cuentas que no son creadoras).
-    const s = faro('suspender', '--correo', 'usuario@ladron.com')
+    const s = faro('suspender', '--correo', 'eva@ladron.example')
     expect(s.salida).toMatch(/cuate@ejemplo\.com/)
   })
 
@@ -207,7 +207,7 @@ describe('lo que dejó hecho un creador robado no se esconde detrás de relleno'
   const tokenDe = (correo: string) => cartero.buzon.filter((c) => c.para === correo).at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
 
   it('un cómplice subido a equipo sigue saliendo (y primero) aunque luego haya 200 cambios de plan a otra cuenta', async () => {
-    const ladron = ladronEn('usuario@relleno.com')
+    const ladron = ladronEn('eva@relleno.example')
     const cuate = obtenerOCrear(ctx, 'cuate-oculto@ejemplo.com', { via: 'prueba' }).usuario
     const leal = obtenerOCrear(ctx, 'leal-oculto@ejemplo.com', { via: 'prueba' }).usuario
     const relleno = obtenerOCrear(ctx, 'relleno@ejemplo.com', { via: 'prueba' }).usuario
@@ -215,7 +215,7 @@ describe('lo que dejó hecho un creador robado no se esconde detrás de relleno'
     expect((await ladron.formulario(`/panel/personas/${leal.id}`, { estado: 'suspendida' })).status).toBe(303)
     for (let i = 0; i < 200; i++) expect((await ladron.formulario(`/panel/personas/${relleno.id}`, { plan: i % 2 ? 'gratis' : 'pro' })).status).toBe(303)
 
-    const r = faro('quitar-creador', '--correo', 'usuario@relleno.com')
+    const r = faro('quitar-creador', '--correo', 'eva@relleno.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(r.salida).toMatch(/faro papel --correo cuate-oculto@ejemplo\.com --papel usuario/)
     expect(r.salida).toMatch(/faro suspender --correo cuate-oculto@ejemplo\.com/)
@@ -231,7 +231,7 @@ describe('lo que dejó hecho un creador robado no se esconde detrás de relleno'
   })
 
   it('con 67 peticiones que cambian papel, plan y estado a la vez tampoco se pierde el cómplice', async () => {
-    const ladron = ladronEn('usuario@relleno3.com')
+    const ladron = ladronEn('eva@relleno3.example')
     const cuate = obtenerOCrear(ctx, 'cuate-tres@ejemplo.com', { via: 'prueba' }).usuario
     const relleno = obtenerOCrear(ctx, 'relleno3@ejemplo.com', { via: 'prueba' }).usuario
     expect((await ladron.formulario(`/panel/personas/${cuate.id}`, { papel: 'equipo' })).status).toBe(303)
@@ -239,15 +239,15 @@ describe('lo que dejó hecho un creador robado no se esconde detrás de relleno'
       const par = i % 2 === 0
       await ladron.formulario(`/panel/personas/${relleno.id}`, { papel: par ? 'probador' : 'usuario', plan: par ? 'pro' : 'gratis', estado: par ? 'suspendida' : 'activa' })
     }
-    expect(Number(uno<{ n: number }>(ctx.db, `select count(*) as n from registro where usuario_id = ? and actor_id = ?`, relleno.id, porCorreo(ctx, 'usuario@relleno3.com')!.id)!.n)).toBe(201)
-    const r = faro('suspender', '--correo', 'usuario@relleno3.com')
+    expect(Number(uno<{ n: number }>(ctx.db, `select count(*) as n from registro where usuario_id = ? and actor_id = ?`, relleno.id, porCorreo(ctx, 'eva@relleno3.example')!.id)!.n)).toBe(201)
+    const r = faro('suspender', '--correo', 'eva@relleno3.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(r.salida).toMatch(/faro papel --correo cuate-tres@ejemplo\.com --papel usuario/)
     expect(r.salida).toMatch(/y 196 cambios más: míralos en \/panel\/registro/)
   })
 
   it('la invitación aceptada por el cómplice sale aunque haya 20 de relleno aceptadas después', async () => {
-    const ladron = ladronEn('usuario@invita.com')
+    const ladron = ladronEn('eva@invita.example')
     const invitarYAceptar = async (correo: string, papel: string, ip: string) => {
       expect((await ladron.formulario('/panel/invitaciones', { correo, papel })).headers.get('location')).toBe('/panel/invitaciones?aviso=invitada')
       expect((await new Navegador(app, ip).formulario(`/invitacion/${tokenDe(correo)}`, {})).status).toBe(303)
@@ -255,7 +255,7 @@ describe('lo que dejó hecho un creador robado no se esconde detrás de relleno'
     await invitarYAceptar('complice-inv@ejemplo.com', 'equipo', '203.0.113.80')
     for (let i = 0; i < 20; i++) await invitarYAceptar(`relleno-inv${i}@ejemplo.com`, 'usuario', `203.0.113.${100 + i}`)
 
-    const r = faro('quitar-creador', '--correo', 'usuario@invita.com')
+    const r = faro('quitar-creador', '--correo', 'eva@invita.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(r.salida).toMatch(/complice-inv@ejemplo\.com \(hoy: equipo, plan gratis, activa\)/)
     expect(r.salida).toMatch(/faro papel --correo complice-inv@ejemplo\.com --papel usuario/)
@@ -292,86 +292,86 @@ describe('las passkeys y cuentas enlazadas que deja un ladrón no sobreviven sin
   }
 
   it('suspender las nombra (y dónde se añadieron) y dice cómo quitarlas', async () => {
-    const { p } = await ladronCon('usuario@llaves1.com')
+    const { p } = await ladronCon('eva@llaves1.example')
     expect(await panelConPasskey(p, '203.0.113.90')).toBe(200)
-    const s = faro('suspender', '--correo', 'usuario@llaves1.com')
+    const s = faro('suspender', '--correo', 'eva@llaves1.example')
     expect(s.codigo, s.salida).toBe(0)
     expect(s.salida).toMatch(/«Chrome en Linux», añadida el \d{4}-\d{2}-\d{2} desde la IP 203\.0\.113\.66/)
     expect(s.salida).toMatch(/GitHub \(ladron@gh\.example\), enlazada el \d{4}-\d{2}-\d{2} desde la IP 203\.0\.113\.66/)
-    expect(s.salida).toMatch(/faro quitar-accesos --correo usuario@llaves1\.com/)
+    expect(s.salida).toMatch(/faro quitar-accesos --correo eva@llaves1\.example/)
   })
 
   it('crear-creador sobre esa cuenta suspendida se niega hasta que se decide qué hacer con ellas', async () => {
-    const { p } = await ladronCon('usuario@llaves2.com')
-    expect(faro('suspender', '--correo', 'usuario@llaves2.com').codigo).toBe(0)
-    const c = faro('crear-creador', '--correo', 'usuario@llaves2.com')
+    const { p } = await ladronCon('eva@llaves2.example')
+    expect(faro('suspender', '--correo', 'eva@llaves2.example').codigo).toBe(0)
+    const c = faro('crear-creador', '--correo', 'eva@llaves2.example')
     expect(c.codigo).not.toBe(0)
     expect(c.salida).toMatch(/«Chrome en Linux»/)
     expect(c.salida).toMatch(/GitHub \(ladron@gh\.example\)/)
-    expect(c.salida).toMatch(/faro crear-creador --correo usuario@llaves2\.com --quitar-accesos/)
+    expect(c.salida).toMatch(/faro crear-creador --correo eva@llaves2\.example --quitar-accesos/)
     expect(c.salida).toMatch(/--conservar-accesos/)
     // No la ha reactivado: la passkey del ladrón no vuelve a entrar.
-    expect(porCorreo(ctx, 'usuario@llaves2.com')).toMatchObject({ papel: 'creador', estado: 'suspendida' })
+    expect(porCorreo(ctx, 'eva@llaves2.example')).toMatchObject({ papel: 'creador', estado: 'suspendida' })
     expect(await panelConPasskey(p, '203.0.113.91')).not.toBe(200)
 
     // Con --quitar-accesos las borra (y lo dice), cierra lo que hubiera abierto y sigue.
-    const q = faro('crear-creador', '--correo', 'usuario@llaves2.com', '--quitar-accesos')
+    const q = faro('crear-creador', '--correo', 'eva@llaves2.example', '--quitar-accesos')
     expect(q.codigo, q.salida).toBe(0)
     expect(q.salida).toMatch(/«Chrome en Linux»/)
-    expect(porCorreo(ctx, 'usuario@llaves2.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
-    expect(accesos('usuario@llaves2.com')).toEqual({ passkeys: 0, identidades: 0 })
+    expect(porCorreo(ctx, 'eva@llaves2.example')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(accesos('eva@llaves2.example')).toEqual({ passkeys: 0, identidades: 0 })
     expect(await panelConPasskey(p, '203.0.113.92')).not.toBe(200)
-    const quitados = registroDe('usuario@llaves2.com', 'accesos_quitados')
+    const quitados = registroDe('eva@llaves2.example', 'accesos_quitados')
     expect(quitados).toHaveLength(1)
     expect(quitados[0].actor_id).toBe('linea-de-ordenes')
     expect(JSON.parse(quitados[0].datos)).toMatchObject({ passkeys: ['Chrome en Linux'], identidades: ['github'] })
     // Y el panel lo cuenta en lo delicado, hecho por la línea de órdenes.
-    const html = await (await dentro('usuario@llaves2.com').get('/panel/registro?evento=accesos_quitados')).text()
+    const html = await (await dentro('eva@llaves2.example').get('/panel/registro?evento=accesos_quitados')).text()
     expect(html).toContain('Le quitó 1 passkey y 1 cuenta enlazada (GitHub) y cerró 0 sesiones')
     expect(html).toContain('línea de órdenes')
   })
 
   it('con --conservar-accesos sigue y las deja (lo decide quien tiene el servidor)', async () => {
-    const { p } = await ladronCon('usuario@llaves3.com')
-    expect(faro('suspender', '--correo', 'usuario@llaves3.com').codigo).toBe(0)
-    const c = faro('crear-creador', '--correo', 'usuario@llaves3.com', '--conservar-accesos')
+    const { p } = await ladronCon('eva@llaves3.example')
+    expect(faro('suspender', '--correo', 'eva@llaves3.example').codigo).toBe(0)
+    const c = faro('crear-creador', '--correo', 'eva@llaves3.example', '--conservar-accesos')
     expect(c.codigo, c.salida).toBe(0)
-    expect(porCorreo(ctx, 'usuario@llaves3.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
-    expect(accesos('usuario@llaves3.com')).toEqual({ passkeys: 1, identidades: 1 })
+    expect(porCorreo(ctx, 'eva@llaves3.example')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(accesos('eva@llaves3.example')).toEqual({ passkeys: 1, identidades: 1 })
     expect(await panelConPasskey(p, '203.0.113.93')).toBe(200)
-    expect(faro('crear-creador', '--correo', 'usuario@llaves3.com', '--quitar-accesos', '--conservar-accesos').codigo).not.toBe(0)
+    expect(faro('crear-creador', '--correo', 'eva@llaves3.example', '--quitar-accesos', '--conservar-accesos').codigo).not.toBe(0)
   })
 
   it('para una cuenta nueva o activa, crear-creador no cambia', async () => {
-    expect(faro('crear-creador', '--correo', 'usuario@estrenada.com').codigo).toBe(0)
-    const { p } = await ladronCon('usuario@llaves4.com')
-    const c = faro('crear-creador', '--correo', 'usuario@llaves4.com')
+    expect(faro('crear-creador', '--correo', 'eva@estrenada.example').codigo).toBe(0)
+    const { p } = await ladronCon('eva@llaves4.example')
+    const c = faro('crear-creador', '--correo', 'eva@llaves4.example')
     expect(c.codigo, c.salida).toBe(0)
-    expect(accesos('usuario@llaves4.com')).toEqual({ passkeys: 1, identidades: 1 })
+    expect(accesos('eva@llaves4.example')).toEqual({ passkeys: 1, identidades: 1 })
     expect(await panelConPasskey(p, '203.0.113.94')).toBe(200)
   })
 
   it('quitar-creador también las nombra, y quitar-accesos las borra y cierra sus sesiones', async () => {
-    const { p } = await ladronCon('usuario@llaves5.com')
-    const r = faro('quitar-creador', '--correo', 'usuario@llaves5.com')
+    const { p } = await ladronCon('eva@llaves5.example')
+    const r = faro('quitar-creador', '--correo', 'eva@llaves5.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(r.salida).toMatch(/«Chrome en Linux»/)
-    expect(r.salida).toMatch(/faro quitar-accesos --correo usuario@llaves5\.com/)
+    expect(r.salida).toMatch(/faro quitar-accesos --correo eva@llaves5\.example/)
 
-    dentro('usuario@llaves5.com')
-    const q = faro('quitar-accesos', '--correo', 'usuario@llaves5.com')
+    dentro('eva@llaves5.example')
+    const q = faro('quitar-accesos', '--correo', 'eva@llaves5.example')
     expect(q.codigo, q.salida).toBe(0)
     expect(q.salida).toMatch(/«Chrome en Linux»/)
     expect(q.salida).toMatch(/GitHub/)
     expect(q.salida).toMatch(/2 sesiones/)
-    expect(accesos('usuario@llaves5.com')).toEqual({ passkeys: 0, identidades: 0 })
-    expect(abiertas('usuario@llaves5.com')).toBe(0)
-    expect(registroDe('usuario@llaves5.com', 'accesos_quitados').map((x) => x.actor_id)).toEqual(['linea-de-ordenes'])
+    expect(accesos('eva@llaves5.example')).toEqual({ passkeys: 0, identidades: 0 })
+    expect(abiertas('eva@llaves5.example')).toBe(0)
+    expect(registroDe('eva@llaves5.example', 'accesos_quitados').map((x) => x.actor_id)).toEqual(['linea-de-ordenes'])
     // Y aunque alguien la reactive desde el panel, esa passkey ya no es de nadie.
-    ejecutar(ctx.db, `update usuarios set estado = 'activa' where correo = 'usuario@llaves5.com'`)
+    ejecutar(ctx.db, `update usuarios set estado = 'activa' where correo = 'eva@llaves5.example'`)
     expect(await panelConPasskey(p, '203.0.113.95')).not.toBe(200)
 
-    const otra = faro('quitar-accesos', '--correo', 'usuario@llaves5.com')
+    const otra = faro('quitar-accesos', '--correo', 'eva@llaves5.example')
     expect(otra.codigo, otra.salida).toBe(0)
     expect(otra.salida).toMatch(/no tenía passkeys ni cuentas enlazadas/)
     expect(faro('quitar-accesos', '--correo', 'nadie@ejemplo.com').codigo).toBe(1)
@@ -379,50 +379,50 @@ describe('las passkeys y cuentas enlazadas que deja un ladrón no sobreviven sin
   })
 
   it('quitar-accesos a un creador que sigue activo corta también lo que dejó el ladrón: su llave de publicar y sus invitaciones sin usar', async () => {
-    // operador recupera su cuenta sin sacarse a sí mismo: el ladrón ya no entra, pero lo que dejó hecho tampoco puede seguir.
-    const { ladron } = await ladronCon('usuario@llaves6.com')
+    // Eva recupera su cuenta sin sacarse a sí mismo: el ladrón ya no entra, pero lo que dejó hecho tampoco puede seguir.
+    const { ladron } = await ladronCon('eva@llaves6.example')
     const llave = (await (await ladron.formulario('/panel/llaves', { nombre: 'del ladrón' })).text()).match(/faro_pub_[\w-]+/)![0]
     expect((await ladron.formulario('/panel/invitaciones', { correo: 'complice6@ejemplo.com', papel: 'equipo' })).headers.get('location')).toBe('/panel/invitaciones?aviso=invitada')
     const token = cartero.buzon.filter((c) => c.para === 'complice6@ejemplo.com').at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
 
-    const q = faro('quitar-accesos', '--correo', 'usuario@llaves6.com')
+    const q = faro('quitar-accesos', '--correo', 'eva@llaves6.example')
     expect(q.codigo, q.salida).toBe(0)
     expect(q.salida).toMatch(/«del ladrón»/)
     expect(q.salida).toContain('complice6@ejemplo.com')
-    expect(porCorreo(ctx, 'usuario@llaves6.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(porCorreo(ctx, 'eva@llaves6.example')).toMatchObject({ papel: 'creador', estado: 'activa' })
     // La llave ya no publica ni retira nada (sin llave válida, 401; con una válida y sin esa versión sería 404).
     const retirar = await app.request(`${URL_FARO}/v1/versiones/v_robada/retirar`, { method: 'POST', headers: { authorization: `Bearer ${llave}`, 'x-forwarded-for': '203.0.113.66' } })
     expect(retirar.status).toBe(401)
     // Y la invitación ya no deja entrar al cómplice.
     expect((await new Navegador(app, '203.0.113.96').formulario(`/invitacion/${token}`, {})).status).toBe(410)
     expect(porCorreo(ctx, 'complice6@ejemplo.com')).toBeUndefined()
-    expect(registroDe('usuario@llaves6.com', 'llave_api_revocada').map((x) => x.actor_id)).toEqual(['linea-de-ordenes'])
-    expect(registroDe('usuario@llaves6.com', 'invitacion_anulada').map((x) => [x.actor_id, JSON.parse(x.datos).correo])).toEqual([['linea-de-ordenes', 'complice6@ejemplo.com']])
+    expect(registroDe('eva@llaves6.example', 'llave_api_revocada').map((x) => x.actor_id)).toEqual(['linea-de-ordenes'])
+    expect(registroDe('eva@llaves6.example', 'invitacion_anulada').map((x) => [x.actor_id, JSON.parse(x.datos).correo])).toEqual([['linea-de-ordenes', 'complice6@ejemplo.com']])
   })
 
   it('las órdenes que propone crear-creador se pueden pegar enteras: lo que explica va detrás de un #', async () => {
-    await ladronCon('usuario@llaves7.com')
-    expect(faro('suspender', '--correo', 'usuario@llaves7.com').codigo).toBe(0)
-    const c = faro('crear-creador', '--correo', 'usuario@llaves7.com')
+    await ladronCon('eva@llaves7.example')
+    expect(faro('suspender', '--correo', 'eva@llaves7.example').codigo).toBe(0)
+    const c = faro('crear-creador', '--correo', 'eva@llaves7.example')
     expect(c.codigo).not.toBe(0)
     const lineas = c.salida.split('\n').filter((l) => l.trim().startsWith('faro crear-creador'))
     expect(lineas).toHaveLength(2)
-    for (const l of lineas) expect(l).toMatch(/^ *faro crear-creador --correo usuario@llaves7\.com --(quitar|conservar)-accesos +# \S/)
+    for (const l of lineas) expect(l).toMatch(/^ *faro crear-creador --correo eva@llaves7\.example --(quitar|conservar)-accesos +# \S/)
   })
 
   it('dice los cambios de correo, y si el correo ya no es de nadie, de qué cuenta fue', async () => {
-    const { ladron } = await ladronCon('usuario@llaves6.com')
+    const { ladron } = await ladronCon('eva@llaves6.example')
     expect((await ladron.formulario('/cuenta/correo', { nuevo: 'ladron@robado.example' })).status).toBe(303)
     expect((await ladron.formulario('/cuenta/correo/confirmar', { codigo: cartero.buzon.filter((c) => c.para === 'ladron@robado.example').at(-1)!.texto.match(/\b(\d{6})\b/)![1] })).status).toBe(303)
     expect(porCorreo(ctx, 'ladron@robado.example')).toBeTruthy()
 
-    const viejo = faro('suspender', '--correo', 'usuario@llaves6.com')
+    const viejo = faro('suspender', '--correo', 'eva@llaves6.example')
     expect(viejo.codigo).toBe(1)
     expect(viejo.salida).toMatch(/faro suspender --correo ladron@robado\.example/)
 
     const s = faro('suspender', '--correo', 'ladron@robado.example')
     expect(s.codigo, s.salida).toBe(0)
-    expect(s.salida).toMatch(/de usuario@llaves6\.com a ladron@robado\.example/)
+    expect(s.salida).toMatch(/de eva@llaves6\.example a ladron@robado\.example/)
     expect(s.salida).toMatch(/203\.0\.113\.66/)
   })
 })
@@ -433,8 +433,8 @@ describe('lo que viene de la base no manda en la terminal del creador', () => {
   type Opciones = { opciones: { challenge: string; user: { id: string } }; ceremonia: string }
 
   it('correos, nombres de llaves y de passkeys con caracteres de control o invisibles se ven escapados', async () => {
-    expect(faro('crear-creador', '--correo', 'usuario@control.com').codigo).toBe(0)
-    const ladron = dentro('usuario@control.com')
+    expect(faro('crear-creador', '--correo', 'eva@control.example').codigo).toBe(0)
+    const ladron = dentro('eva@control.example')
     // Cuentas de antes del arreglo, cuando el correo pasaba: una con un CSI 8 m (oculta lo que sigue), otra con un RLO.
     for (const correo of ['cuate\u009b8m@malo.example', 'a\u202eb@malo.example']) {
       const u = obtenerOCrear(ctx, correo, { via: 'prueba' }).usuario
@@ -444,12 +444,12 @@ describe('lo que viene de la base no manda en la terminal del creador', () => {
     const p = new Passkey()
     const alta = await (await ladron.json('/cuenta/passkeys/opciones')).json() as Opciones
     expect((await ladron.json('/cuenta/passkeys', { ceremonia: alta.ceremonia, respuesta: p.registrar(alta.opciones) })).status).toBe(200)
-    const id = passkeysDe(ctx, porCorreo(ctx, 'usuario@control.com')!.id)[0].id
+    const id = passkeysDe(ctx, porCorreo(ctx, 'eva@control.example')!.id)[0].id
     // Hoy los nombres se limpian al guardarlos (nombreLimpio); estos son nombres de antes, que la base aún puede tener.
     ejecutar(ctx.db, `update llaves_api set nombre = ? where nombre = 'mía'`, 'mía\u202e\u2066')
     ejecutar(ctx.db, 'update passkeys set nombre = ? where id = ?', 'Chrome\u202e en Linux', id)
 
-    const r = faro('quitar-creador', '--correo', 'usuario@control.com')
+    const r = faro('quitar-creador', '--correo', 'eva@control.example')
     expect(r.codigo, r.salida).toBe(0)
     expect(crudos(r.salida)).toEqual([])
     expect(r.salida).toContain('cuate\\u{9b}8m@malo.example')
@@ -469,8 +469,8 @@ describe('lo que viene de la base no manda en la terminal del creador', () => {
   })
 
   it('las órdenes que propone se pegan tal cual en la terminal: encuentran la cuenta y no ejecutan nada', async () => {
-    expect(faro('crear-creador', '--correo', 'usuario@pegar.com').codigo).toBe(0)
-    const ladron = dentro('usuario@pegar.com')
+    expect(faro('crear-creador', '--correo', 'eva@pegar.example').codigo).toBe(0)
+    const ladron = dentro('eva@pegar.example')
     // Correos que valen (o valían): con un CSI, con una orden de la terminal entre acentos graves y uno que empieza por
     // «-» (pegado tras --correo con un espacio, la línea de órdenes lo tomaría por otra opción).
     const raros = ['c\u009b8m@pegar.example', 'x`touch${IFS}pegado`@pegar.example', '-guion@pegar.example']
@@ -478,7 +478,7 @@ describe('lo que viene de la base no manda en la terminal del creador', () => {
       const u = obtenerOCrear(ctx, correo, { via: 'prueba' }).usuario
       expect((await ladron.formulario(`/panel/personas/${u.id}`, { papel: 'equipo' })).status).toBe(303)
     }
-    const r = faro('quitar-creador', '--correo', 'usuario@pegar.com')
+    const r = faro('quitar-creador', '--correo', 'eva@pegar.example')
     expect(r.codigo, r.salida).toBe(0)
     const ordenes = r.salida.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('para quitarle el papel: ')).map((l) => l.slice('para quitarle el papel: '.length))
     expect(ordenes).toHaveLength(3)
@@ -580,7 +580,7 @@ describe('lo que hace la línea de órdenes lo firma la línea de órdenes', () 
   })
 
   it('crear-creador también', () => {
-    expect(registroDe('usuario@viejo.com', 'papel_cambiado')[0].actor_id).toBe('linea-de-ordenes')
+    expect(registroDe('eva@viejo.example', 'papel_cambiado')[0].actor_id).toBe('linea-de-ordenes')
   })
 
   it('rotar-llave y llave-publicar también, y el panel lo dice', async () => {
@@ -589,9 +589,9 @@ describe('lo que hace la línea de órdenes lo firma la línea de órdenes', () 
     const de = (evento: string) => todos<{ actor_id: string | null }>(ctx.db, 'select actor_id from registro where evento = ? order by id', evento).at(-1)!.actor_id
     expect(de('llave_jwt_rotada')).toBe('linea-de-ordenes')
     expect(de('llave_api_creada')).toBe('linea-de-ordenes')
-    const operador = dentro('usuario@nuevo.com')
+    const eva = dentro('eva@nuevo.example')
     for (const evento of ['llave_jwt_rotada', 'llave_api_creada']) {
-      const html = await (await operador.get(`/panel/registro?ver=todo&evento=${evento}`)).text()
+      const html = await (await eva.get(`/panel/registro?ver=todo&evento=${evento}`)).text()
       const celdas = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => c[1])).find((f) => f.length)!
       expect(celdas[1], evento).toBe('línea de órdenes')
       expect(celdas[4], evento).toBe('servidor')

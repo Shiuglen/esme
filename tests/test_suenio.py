@@ -23,21 +23,21 @@ def test_sueño_distila_personas_y_escenas(tmp_path):
     evs = []
     for i, d in [(1, "2026-10-01"), (2, "2026-10-02"), (3, "2026-10-03"),
                  (4, "2026-10-04"), (5, "2026-10-05")]:
-        evs.append(_ev(i, f"Usuario revisa la Prueba 0 del Tálamo con Laya {i}", f"{d}T10:00:00Z"))
+        evs.append(_ev(i, f"Elena revisa la Prueba 0 del Tálamo con Laya {i}", f"{d}T10:00:00Z"))
     evs.append(_ev(6, "receta de arepas con queso y azúcar", "2026-10-06T09:00:00Z"))
     h.add(evs)
     informe = dormir(h)
     assert informe["personas"] >= 1
     tarjetas = [e for e in h.hippo.events() if e.source == "sueño"]
-    assert any("Usuario" in e.text and "persona" in e.text for e in tarjetas)
+    assert any("Elena" in e.text and "persona" in e.text for e in tarjetas)
     assert any(e.parent == "id1" for e in tarjetas)          # procedencia: el sueño enlaza lo producido
 
 
 def test_sueño_es_idempotente(tmp_path):
     h = _home(tmp_path)
-    h.add([_ev(1, "Usuario prueba el sueño del Tálamo", "2026-10-01T10:00:00Z"),
-           _ev(2, "Usuario prueba el sueño del Tálamo otra vez", "2026-10-01T10:05:00Z"),
-           _ev(3, "Usuario prueba el sueño del Tálamo más", "2026-10-01T10:10:00Z")])
+    h.add([_ev(1, "Elena prueba el sueño del Tálamo", "2026-10-01T10:00:00Z"),
+           _ev(2, "Elena prueba el sueño del Tálamo otra vez", "2026-10-01T10:05:00Z"),
+           _ev(3, "Elena prueba el sueño del Tálamo más", "2026-10-01T10:10:00Z")])
     primero = dormir(h)
     n_primero = len(h.hippo)
     segundo = dormir(h)
@@ -46,9 +46,9 @@ def test_sueño_es_idempotente(tmp_path):
 
 def test_olvido_arrasa_la_tarjeta(tmp_path):
     h = _home(tmp_path)
-    h.add([_ev(1, "Usuario prepara el examen con Osqui", "2026-10-01T10:00:00Z"),
-           _ev(2, "Usuario corregida el examen con Osqui", "2026-10-02T10:00:00Z"),
-           _ev(3, "Usuario aprueba el examen con Osqui", "2026-10-03T10:00:00Z")])
+    h.add([_ev(1, "Elena prepara el examen con Osqui", "2026-10-01T10:00:00Z"),
+           _ev(2, "Elena corregida el examen con Osqui", "2026-10-02T10:00:00Z"),
+           _ev(3, "Elena aprueba el examen con Osqui", "2026-10-03T10:00:00Z")])
     dormir(h)
     tarjetas = [e.id for e in h.hippo.events() if e.source == "sueño"]
     assert tarjetas

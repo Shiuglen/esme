@@ -1,8 +1,7 @@
 # La puerta del Taller: encargar desde fuera, aprobar desde dentro (2026-10-23)
 
-> Taller `taller-01`, turno 41. Lo que la propia Agent Card tenía escrito desde el 18: «encargar
-> tareas al Taller desde fuera — está en camino; la tarjeta no promete lo que no hay». Hoy la
-> puerta existe y la tarjeta la promete con su regla visible.
+> Diseño e implementación de la puerta externa del Taller anunciada en la Agent Card: recibir
+> encargos en cola desde fuera y aprobarlos o rechazarlos explícitamente desde la app.
 
 ## La decisión (tomada con el capitán)
 

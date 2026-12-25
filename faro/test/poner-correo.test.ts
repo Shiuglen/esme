@@ -97,7 +97,7 @@ const urlDe = (env: string) => new URL(/^FARO_SMTP_URL=(.*)$/m.exec(env)![1]!)
 describe('poner-correo.sh', () => {
   it('prueba con la configuración nueva sin tocar faro.env, luego la pone, reinicia y no enseña la contraseña', () => {
     const s = servidor()
-    const r = s.poner('abcd efgh ijkl mnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcd efgh ijkl mnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.salida).toContain('Listo')
     expect(r.codigo).toBe(0)
     const env = s.env_()
@@ -107,13 +107,13 @@ describe('poner-correo.sh', () => {
     expect(env).not.toContain('FARO_CORREO=consola')
     expect(env.match(/^FARO_CORREO=/gm)).toHaveLength(1)
     expect(env).toContain('FARO_CORREO=smtp\n')
-    expect(env).toContain('FARO_REMITENTE="Esme <usuario.prueba@example.com>"\n')
+    expect(env).toContain('FARO_REMITENTE="Esme <ana.prueba@gmail.com>"\n')
     expect(env).toMatch(LINEA_SEGURA)
     // Gmail: TLS de entrada, el usuario cifrado y la contraseña sin los espacios con que la enseña.
     const u = urlDe(env)
     expect(u.protocol).toBe('smtps:')
     expect(u.host).toBe('smtp.gmail.com:465')
-    expect(decodeURIComponent(u.username)).toBe('usuario.prueba@example.com')
+    expect(decodeURIComponent(u.username)).toBe('ana.prueba@gmail.com')
     expect(decodeURIComponent(u.password)).toBe('abcdefghijklmnop')
     expect(statSync(join(s.conf, 'faro.env')).mode & 0o777).toBe(0o600)
     // En el momento de la prueba, FARO_ENV apuntaba al nuevo (0600, con la configuración nueva) y faro.env era el viejo.
@@ -123,7 +123,7 @@ describe('poner-correo.sh', () => {
     expect(s.visto('faro.env')).toBe(ANTES)
     // Primero la prueba, luego el reinicio; la URL no va en ninguna orden, y no queda nada de más en la carpeta.
     const reg = s.registro()
-    expect(reg.indexOf('esme-faro probar-correo --correo usuario.prueba@example.com')).toBeGreaterThanOrEqual(0)
+    expect(reg.indexOf('esme-faro probar-correo --correo ana.prueba@gmail.com')).toBeGreaterThanOrEqual(0)
     expect(reg.indexOf('systemctl --user restart esme-faro')).toBeGreaterThan(reg.indexOf('probar-correo'))
     expect(reg).not.toContain('abcdefghijklmnop')
     expect(reg).not.toContain('smtps://')
@@ -149,22 +149,22 @@ describe('poner-correo.sh', () => {
 
   it('el correo de prueba va a --prueba cuando es otro que --usuario', () => {
     const s = servidor()
-    expect(s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com', '--prueba', 'otra.persona@ejemplo.org').codigo).toBe(0)
+    expect(s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com', '--prueba', 'otra.persona@ejemplo.org').codigo).toBe(0)
     expect(s.registro()).toContain('esme-faro probar-correo --correo otra.persona@ejemplo.org\n')
-    expect(s.registro()).not.toContain('--correo usuario.prueba@example.com')
-    expect(s.env_()).toContain('FARO_REMITENTE="Esme <usuario.prueba@example.com>"\n')
+    expect(s.registro()).not.toContain('--correo ana.prueba@gmail.com')
+    expect(s.env_()).toContain('FARO_REMITENTE="Esme <ana.prueba@gmail.com>"\n')
   })
 
   it('al relanzarlo (otra contraseña, otro nombre) queda una sola línea de cada, la nueva, y un solo comentario', () => {
     const s = servidor()
-    expect(s.poner('primera-clave-1', '--usuario', 'usuario.prueba@example.com').codigo).toBe(0)
-    expect(s.poner('segunda-clave-2', '--usuario', 'usuario.prueba@example.com', '--nombre', 'Esme Dev').codigo).toBe(0)
+    expect(s.poner('primera-clave-1', '--usuario', 'ana.prueba@gmail.com').codigo).toBe(0)
+    expect(s.poner('segunda-clave-2', '--usuario', 'ana.prueba@gmail.com', '--nombre', 'Esme Dev').codigo).toBe(0)
     const env = s.env_()
     for (const clave of ['FARO_CORREO', 'FARO_SMTP_URL', 'FARO_REMITENTE']) expect(env.match(new RegExp(`^${clave}=`, 'gm')), clave).toHaveLength(1)
     expect(env.match(/^# El correo de verdad \(poner-correo\.sh/gm)).toHaveLength(1)
     expect(decodeURIComponent(urlDe(env).password)).toBe('segunda-clave-2')
     expect(env).not.toContain('primera-clave-1')
-    expect(env).toContain('FARO_REMITENTE="Esme Dev <usuario.prueba@example.com>"\n')
+    expect(env).toContain('FARO_REMITENTE="Esme Dev <ana.prueba@gmail.com>"\n')
     expect(env).toContain('FARO_URL=https://esme-faro.ejemplo.ts.net\n')
     expect(env).toContain('FARO_GOOGLE_SECRETO="no-se-toca"\n')
     // La segunda prueba se hizo con la segunda clave, y con el faro.env de la primera aún puesto.
@@ -175,7 +175,7 @@ describe('poner-correo.sh', () => {
 
   it('si el correo de prueba no sale, faro.env queda idéntico, sin copias ni nuevo, y el Faro ni se toca', () => {
     const s = servidor('prueba')
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('no salió')
     expect(r.salida).toContain('535')
@@ -187,7 +187,7 @@ describe('poner-correo.sh', () => {
 
   it('si el Faro no arranca con el correo nuevo, vuelve a la configuración de antes y lo arranca con ella', () => {
     const s = servidor('arranque')
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('configuración de antes')
     expect(s.env_()).toBe(ANTES)
@@ -197,7 +197,7 @@ describe('poner-correo.sh', () => {
 
   it('si no arranca de ninguna manera, lo dice distinto (y deja la de antes)', () => {
     const s = servidor('siempre')
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('tampoco con la configuración de antes')
     expect(s.env_()).toBe(ANTES)
@@ -209,7 +209,7 @@ describe('poner-correo.sh', () => {
   for (const [senal, codigo] of [['INT', 130], ['TERM', 143], ['HUP', 129]] as const) {
     it(`una señal ${senal} mientras espera al Faro vuelve a la configuración de antes, lo reinicia con ella y no deja copias`, () => {
       const s = servidor(`senal:${senal}`)
-      const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+      const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
       expect(s.registro()).toContain(`señal ${senal}`)
       expect(r.codigo).toBe(codigo)
       expect(s.env_()).toBe(ANTES)
@@ -222,7 +222,7 @@ describe('poner-correo.sh', () => {
 
   it('una señal justo tras la copia de antes (sin el mv aún) no reinicia nada y no deja la copia', () => {
     const s = servidor(undefined, { cpSenal: 'faro.env.antes-correo' })
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(s.registro()).toContain('señal tras copiar a faro.env.antes-correo')
     expect(r.codigo).toBe(143)
     expect(s.env_()).toBe(ANTES)
@@ -234,7 +234,7 @@ describe('poner-correo.sh', () => {
   // copia y el temporal en la carpeta): lo que queda por recoger no se corta.
   it('una segunda señal mientras vuelve a la de antes no corta la vuelta', () => {
     const s = servidor('senal:TERM', { cpSenal: '.faro.env.vuelta' })
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(s.registro()).toContain('señal TERM')
     expect(s.registro()).toContain('señal tras copiar a .faro.env.vuelta')
     expect(r.codigo).toBe(143)
@@ -248,7 +248,7 @@ describe('poner-correo.sh', () => {
   it('si el ssh se cae mientras el Faro arranca y este responde, queda la nueva y no queda la copia', async () => {
     const s = servidor('lento')
     const fin = await new Promise<{ codigo: number | null; senal: NodeJS.Signals | null }>((ok) => {
-      const p = spawn('/bin/bash', [SCRIPT, '--usuario', 'usuario.prueba@example.com'], { env: s.env })
+      const p = spawn('/bin/bash', [SCRIPT, '--usuario', 'ana.prueba@gmail.com'], { env: s.env })
       let visto = ''
       p.stdout.on('data', (b) => {
         visto += b
@@ -270,7 +270,7 @@ describe('poner-correo.sh', () => {
     const s = servidor()
     rmSync(join(s.conf, 'faro.env'))
     symlinkSync('/proc/self/mem', join(s.conf, 'faro.env'))   // un fichero normal que grep no puede leer (EIO)
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('no he podido preparar')
     expect(s.registro()).toBe('')
@@ -283,7 +283,7 @@ describe('poner-correo.sh', () => {
     const s = servidor('senal-en-prueba')
     const vieja = 'FARO_CORREO=smtp\nFARO_SMTP_URL=smtps://yo:CLAVE-VIEJA@smtp.gmail.com:465\n'
     writeFileSync(join(s.conf, 'faro.env.antes-correo'), vieja, { mode: 0o600 })
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(s.registro()).toContain('señal en la prueba')
     expect(r.codigo).toBe(143)
     expect(s.env_()).toBe(ANTES)
@@ -294,7 +294,7 @@ describe('poner-correo.sh', () => {
   it('con una copia vieja de otra vez, si la prueba no sale, la copia vieja tampoco se queda', () => {
     const s = servidor('prueba')
     writeFileSync(join(s.conf, 'faro.env.antes-correo'), 'FARO_SMTP_URL=smtps://yo:CLAVE-VIEJA@smtp.gmail.com:465\n', { mode: 0o600 })
-    expect(s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com').codigo).toBe(1)
+    expect(s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com').codigo).toBe(1)
     expect(s.env_()).toBe(ANTES)
     expect(s.sobras()).toEqual([])
   })
@@ -303,7 +303,7 @@ describe('poner-correo.sh', () => {
     const s = servidor()
     writeFileSync(join(s.conf, 'faro.env.antes-correo'), 'FARO_CORREO=smtp\nFARO_SMTP_URL=smtps://yo:CLAVE-VIEJA@smtp.gmail.com:465\n', { mode: 0o600 })
     writeFileSync(join(s.conf, '.faro.env.vuelta'), 'FARO_CORREO=smtp\nFARO_SMTP_URL=smtps://yo:CLAVE-VIEJA@smtp.gmail.com:465\n', { mode: 0o600 })
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.codigo).toBe(0)
     expect(r.salida).toContain('antes-correo')
     expect(s.sobras()).toEqual([])
@@ -314,7 +314,7 @@ describe('poner-correo.sh', () => {
 
   it('con una línea de órdenes del Faro de antes (que no sabe de FARO_ENV), no prueba nada ni toca faro.env', () => {
     const s = servidor(undefined, { envoltorioViejo: true })
-    const r = s.poner('abcdefghijklmnop', '--usuario', 'usuario.prueba@example.com')
+    const r = s.poner('abcdefghijklmnop', '--usuario', 'ana.prueba@gmail.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('en-tu-pc.sh')
     expect(s.env_()).toBe(ANTES)
@@ -324,14 +324,14 @@ describe('poner-correo.sh', () => {
 
   it('sin contraseña, o con un valor que rompería faro.env, no toca nada', () => {
     const s = servidor()
-    expect(s.poner(null, '--usuario', 'usuario.prueba@example.com').salida).toContain('no ha llegado la contraseña')
-    expect(s.poner('x', '--usuario', 'operador"@gmail.com').codigo).toBe(1)
+    expect(s.poner(null, '--usuario', 'ana.prueba@gmail.com').salida).toContain('no ha llegado la contraseña')
+    expect(s.poner('x', '--usuario', 'ana"@gmail.com').codigo).toBe(1)
     for (const nombre of ['Es$me', 'Esme "Dev"', 'Esme <otro@ejemplo.com>', 'Es>me', 'Es\\me']) {
-      expect(s.poner('x', '--usuario', 'usuario@example.com', '--nombre', nombre).codigo, nombre).toBe(1)
+      expect(s.poner('x', '--usuario', 'ana@gmail.com', '--nombre', nombre).codigo, nombre).toBe(1)
     }
-    expect(s.poner('x', '--usuario', 'usuario@example.com', '--prueba', 'no-es-un-correo').codigo).toBe(1)
-    expect(s.poner('x', '--usuario', 'usuario@example.com', '--puerto', '25').codigo).toBe(1)
-    expect(s.poner('x', '--usuario', 'usuario@example.com', '--servidor', 'smtp.gmail.com;rm').codigo).toBe(1)
+    expect(s.poner('x', '--usuario', 'ana@gmail.com', '--prueba', 'no-es-un-correo').codigo).toBe(1)
+    expect(s.poner('x', '--usuario', 'ana@gmail.com', '--puerto', '25').codigo).toBe(1)
+    expect(s.poner('x', '--usuario', 'ana@gmail.com', '--servidor', 'smtp.gmail.com;rm').codigo).toBe(1)
     expect(s.env_()).toBe(ANTES)
     expect(s.registro()).toBe('')
     expect(s.sobras()).toEqual([])
@@ -346,7 +346,7 @@ describe('poner-correo.sh', () => {
     expect(texto).toContain(sano)
     const roto = join(s.dir, 'poner-correo-roto.sh')
     writeFileSync(roto, texto.replace(sano, 'case "$c" in [A-Za-z0-9._~\\\\-])'))
-    const r = s.ponerCon(roto, 'clave\\con-barra', '--usuario', 'usuario@example.com')
+    const r = s.ponerCon(roto, 'clave\\con-barra', '--usuario', 'ana@gmail.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('systemd')
     expect(r.salida).not.toContain('clave')
@@ -354,7 +354,7 @@ describe('poner-correo.sh', () => {
     expect(s.registro()).toBe('')
     expect(s.sobras()).toEqual([])
     // Y la misma contraseña con el script sano sí vale: lo que para es el cinturón, no la barra.
-    expect(s.poner('clave\\con-barra', '--usuario', 'usuario@example.com').codigo).toBe(0)
+    expect(s.poner('clave\\con-barra', '--usuario', 'ana@gmail.com').codigo).toBe(0)
     expect(decodeURIComponent(urlDe(s.env_()).password)).toBe('clave\\con-barra')
   })
 
@@ -365,7 +365,7 @@ describe('poner-correo.sh', () => {
     const s = servidor()
     const clave = 'clave-tecleada-1234'
     const salida = await new Promise<{ codigo: number | null; texto: string }>((ok) => {
-      const p = spawn('/usr/bin/script', ['-qec', `/bin/bash ${SCRIPT} --usuario usuario.prueba@example.com`, '/dev/null'], {
+      const p = spawn('/usr/bin/script', ['-qec', `/bin/bash ${SCRIPT} --usuario ana.prueba@gmail.com`, '/dev/null'], {
         env: { ...s.env, SHELL: '/bin/bash', TERM: 'dumb' },
       })
       let texto = '', escrita = false
@@ -418,12 +418,12 @@ describe('el envoltorio esme-faro de en-tu-pc.sh', () => {
 
   it('sin FARO_ENV lee faro.env, como siempre', () => {
     const e = envoltorio()
-    const r = e.lanzar({}, 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = e.lanzar({}, 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).toBe(0)
     expect(r.salida).toContain('FARO_CORREO=consola\n')
     expect(r.salida).toContain('FARO_REMITENTE=Esme <viejo@ejemplo.com>\n')
     expect(r.salida).toContain('args=--disable-warning=ExperimentalWarning')
-    expect(r.salida).toContain('probar-correo --correo usuario@ejemplo.com')
+    expect(r.salida).toContain('probar-correo --correo ana@example.com')
   })
 
   it('con FARO_ENV lee ese fichero en lugar de faro.env (sin ejecutar nada de él)', () => {
@@ -435,7 +435,7 @@ describe('el envoltorio esme-faro de en-tu-pc.sh', () => {
       'FARO_REMITENTE="Esme <yo@gmail.com>"',
       '',
     ].join('\n'), { mode: 0o600 })
-    const r = e.lanzar({ FARO_ENV: otro }, 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = e.lanzar({ FARO_ENV: otro }, 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).toBe(0)
     expect(r.salida).toContain('FARO_CORREO=smtp\n')
     expect(r.salida).toContain('FARO_SMTP_URL=smtps://yo%40gmail.com:p%23ss@smtp.gmail.com:465\n')
@@ -447,7 +447,7 @@ describe('el envoltorio esme-faro de en-tu-pc.sh', () => {
 
   it('con un FARO_ENV que no se puede leer, no sigue con una configuración vacía', () => {
     const e = envoltorio()
-    const r = e.lanzar({ FARO_ENV: join(e.dir, 'no-existe.env') }, 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = e.lanzar({ FARO_ENV: join(e.dir, 'no-existe.env') }, 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).not.toBe(0)
     expect(r.salida).not.toContain('args=')
     expect(r.salida).toContain('no-existe.env')

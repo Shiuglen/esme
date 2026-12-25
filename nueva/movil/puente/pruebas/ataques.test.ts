@@ -121,12 +121,14 @@ describe("hacia el puente", () => {
     expect(await w.cierre).toBe(4408);
   });
 
-  it("no se admiten más conexiones sin saludar que el tope (8): el puente no se llena de conexiones mudas", async () => {
+  it("el puente no se llena de conexiones mudas: de un mismo origen solo se quedan 2 sin saludar (las más viejas se echan, no se rechaza a la nueva)", async () => {
     const puente = await levantarPuente({ plazoSaludoMs: 60_000 });
     const mudas = [];
     for (let i = 0; i < 8; i++) mudas.push(await abrirCrudo(dir(puente)));
-    const rechazada = await new Promise<string>((resolve) => { const w = new WebSocket(`ws://${dir(puente)}/`, ["esme-movil.v1"]); w.on("open", () => resolve("abrió")); w.on("error", () => resolve("rechazada")); w.on("unexpected-response", () => resolve("rechazada")); });
-    expect(rechazada).toBe("rechazada");
+    await dormir(200);
+    const abiertas = mudas.filter((m) => m.ws.readyState === WebSocket.OPEN);
+    expect(abiertas).toHaveLength(2);
+    expect(await mudas[0]!.cierre).toBe(4408); // la más vieja fue la echada
     for (const m of mudas) m.ws.terminate();
     await dormir(100);
   });

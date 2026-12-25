@@ -20,7 +20,7 @@ afterAll(() => {
 })
 
 const IP_TS = '100.101.102.103'
-const IP_VPN = '10.0.0.10'
+const IP_VPN = '198.51.100.10'
 
 interface Llamada { que: string; args: string[]; entrada: string }
 
@@ -439,7 +439,7 @@ describe.skipIf(spawnSync('/bin/sh', ['-c', 'command -v script']).status !== 0)(
     const clave = 'abcd efgh ijkl mnop'
     // Con una terminal de verdad (script), como cuando la lanza el creador; la contraseña se escribe cuando ya se pide,
     // como hace una persona: si se viera al escribirla, saldría en lo que enseña la terminal.
-    const h = spawn('script', ['-qec', `/bin/bash ${poner} usuario@example.com --nombre Esme`, '/dev/null'], {
+    const h = spawn('script', ['-qec', `/bin/bash ${poner} ana@gmail.com --nombre Esme`, '/dev/null'], {
       env: { ...p.env(), TERM: 'dumb' }, cwd: p.dir,
     })
     let salida = '', escrita = false
@@ -451,13 +451,13 @@ describe.skipIf(spawnSync('/bin/sh', ['-c', 'command -v script']).status !== 0)(
     const codigo = await new Promise<number | null>((r) => h.on('close', (c) => r(c)))
     clearTimeout(reloj)
     expect(codigo).toBe(0)
-    expect(salida).toContain('Contraseña de aplicación para usuario@example.com')
+    expect(salida).toContain('Contraseña de aplicación para ana@gmail.com')
     expect(salida).not.toContain('abcd')
     // Por la orden, solo el usuario y las opciones; la contraseña, entera y solo por la entrada de la orden (la sonda
     // que elige el camino no se la come).
     const [l, ...mas] = p.ordenes()
     expect(mas).toEqual([])
-    expect(l.args.at(-1)).toBe('bash ~/.local/share/esme-faro/app/desplegar/poner-correo.sh --usuario usuario@example.com --nombre Esme ')
+    expect(l.args.at(-1)).toBe('bash ~/.local/share/esme-faro/app/desplegar/poner-correo.sh --usuario ana@gmail.com --nombre Esme ')
     expect(l.entrada).toBe(clave)
     expect(p.sondas().map((s) => s.entrada)).toEqual([''])
     expect(p.llamadas().flatMap((x) => x.args).join('\n')).not.toContain('abcd')
@@ -466,7 +466,7 @@ describe.skipIf(spawnSync('/bin/sh', ['-c', 'command -v script']).status !== 0)(
   it('poner-correo sin terminal no pide nada ni manda nada', async () => {
     const p = await pc()
     p.correr(['ordenes'])
-    const r = spawnSync('/bin/bash', [join(p.base, 'bin', 'poner-correo'), 'usuario@example.com'], { input: 'clave\n', encoding: 'utf8', env: p.env(), cwd: p.dir })
+    const r = spawnSync('/bin/bash', [join(p.base, 'bin', 'poner-correo'), 'ana@gmail.com'], { input: 'clave\n', encoding: 'utf8', env: p.env(), cwd: p.dir })
     expect(r.status).toBe(2)
     expect(p.llamadas()).toEqual([])
   })

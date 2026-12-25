@@ -80,9 +80,9 @@ export function leerPlantillaGuardada(
 const base = { schema_version: 2 as const, version: '1.0.0', kind: 'template' as const, author: 'esme', license: 'MIT' }
 
 /**
- * Lo que la app trae de serie: solo Esme, su interfaz base, que no se presenta como plantilla. operador (9-nov): nada de
+ * Lo que la app trae de serie: solo Esme, su interfaz base, que no se presenta como plantilla. Nada de
  * plantillas de serie al entrar; las oficiales se decidirán más adelante y llegarán por la Tienda. Las seis de la v1
- * esperan en `plantillas-aparcadas.ts` (fuera de la app; ver docs/APARCADO.md).
+ * esperan en `plantillas-aparcadas.ts` (fuera de la app).
  */
 export const PLANTILLAS_CASA: PlantillaCasa[] = [
   { ...base, id: 'esme.casa.esme', name: 'Esme', description: 'Para cualquier trabajo: tus tareas, tus proyectos y tu memoria.',

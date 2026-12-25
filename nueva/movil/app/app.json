@@ -8,11 +8,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B1220"
-    },
     "ios": {
       "bundleIdentifier": "com.esme.mando",
       "buildNumber": "1",
@@ -78,6 +73,19 @@
           "cameraPermission": "Esme usa la cámara solo para leer el código que sale en tu ordenador y enlazar este teléfono. No guarda fotos ni vídeo.",
           "recordAudioAndroid": false,
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-claro.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F3F5F8",
+          "dark": {
+            "image": "./assets/splash-oscuro.png",
+            "backgroundColor": "#0B1220"
+          }
         }
       ]
     ]

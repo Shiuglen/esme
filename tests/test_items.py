@@ -20,11 +20,12 @@ def test_hidden_estable_y_30pct():
     assert [is_hidden(i) for i in ids[:50]] == [is_hidden(i) for i in ids[:50]]
 
 
-def test_validate_ok_y_problemas():
+def test_validate_ok_y_problemas(monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     assert validate(_item()) == []
     assert validate(_item(question=""))
     assert validate(_item(key_facts=[]))
-    assert validate(_item(gold="Lo dijo ProyectoPrivado"))
+    assert validate(_item(gold="Lo dijo ProjectOmega"))
     assert validate(_item(question="clave sk-ant-api03-XXXXXXXXXXXXXXXX"))
     assert validate(_item(type="otro"))
 

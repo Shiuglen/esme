@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Troubleshooting (Q&A)
+    url: https://github.com/Shiuglen/esme/discussions/categories/q-a
+    about: Ask setup, MCP integration, or usage questions in GitHub Discussions.
+  - name: Ideas & Feature Brainstorming
+    url: https://github.com/Shiuglen/esme/discussions/categories/ideas
+    about: Share product ideas, workflow proposals, or RFCs with the community.
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/Shiuglen/esme/security/advisories/new
+    about: Report security issues privately via GitHub Security Advisories instead of opening a public issue.
+  - name: Open-Core SDK, Specs & Modules (esme-platform)
+    url: https://github.com/Shiuglen/esme-platform
+    about: Issues and PRs for shared contracts, .mind format, extension host, and module verification.

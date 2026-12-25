@@ -18,7 +18,9 @@ export const SUBPROTOCOLO = "esme-movil.v1";
 const MAX_MENSAJE = 1024 * 1024; // lo que un teléfono puede enviar por mensaje (ya descifrado)
 const MAX_PENDIENTES = 64; // peticiones en vuelo por teléfono
 const MAX_CONEXIONES = 16;
-const MAX_SIN_SALUDAR = 8;
+const MAX_SIN_SALUDAR = 8; // en total
+const MAX_SIN_SALUDAR_POR_ORIGEN = 2; // por dirección de origen: quien calla no puede ocupar todos los sitios
+const PLAZO_SALUDO_MS = 5_000;
 
 export type OpcionesPuente = {
   /** Carpeta del puente (clave fija, teléfonos, código, carpetas permitidas). */
@@ -32,7 +34,7 @@ export type OpcionesPuente = {
   /** `false` (o nada) no anuncia; `true` usa Bonjour; o un anunciador propio. */
   readonly anunciar?: boolean | Anunciador;
   readonly registrar?: (linea: string) => void;
-  /** Tiempo para completar el saludo (10 s por defecto). */
+  /** Tiempo para completar el saludo (5 s por defecto). */
   readonly plazoSaludoMs?: number;
   readonly ahora?: () => number;
 };
@@ -49,6 +51,7 @@ type Conexion = {
   readonly ids: Map<number, number | string>;
   siguienteId: number;
   readonly desde: number;
+  readonly origen: string;
 };
 
 export class Puente {
@@ -85,9 +88,9 @@ export class Puente {
     const puerto = (http.address() as AddressInfo).port;
     const p = new Puente(o, almacen, http, wss, puerto);
     http.on("upgrade", (req, socket, head) => {
-      const sinSaludar = [...p.conexiones].filter((c) => c.fase === "saludo").length;
-      if (p.cerrado || p.conexiones.size >= MAX_CONEXIONES || sinSaludar >= MAX_SIN_SALUDAR) { socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); socket.destroy(); return; }
-      wss.handleUpgrade(req, socket, head, (ws) => p.atender(ws));
+      const origen = (req.socket.remoteAddress ?? "?").replace(/^::ffff:/, "");
+      if (p.cerrado || !p.hacerSitio(origen)) { socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); socket.destroy(); return; }
+      wss.handleUpgrade(req, socket, head, (ws) => p.atender(ws, origen));
     });
     almacen.escribirEstado({ pid: process.pid, host: o.host, puerto, direcciones: [`${o.host}:${puerto}`], nombre: p.nombre, desde: new Date().toISOString() });
     if (o.anunciar) {
@@ -111,14 +114,31 @@ export class Puente {
   conectados(): { id: string; nombre: string }[] { return [...this.conexiones].filter((c) => c.telefono && c.fase === "viva").map((c) => ({ id: c.telefono!.id, nombre: c.telefono!.nombre })); }
 
   // ---- Conexiones -----------------------------------------------------------------------------------------------------
-  private atender(ws: WebSocket): void {
-    const c: Conexion = { ws, fase: "saludo", ids: new Map(), siguienteId: 2, desde: this.ahora() };
+  /** Hace sitio para una conexión nueva: si hay demasiadas mudas (de ese origen o en total), echa la muda más vieja en vez de rechazar a la nueva. */
+  private hacerSitio(origen: string): boolean {
+    const mudas = [...this.conexiones].filter((c) => c.fase === "saludo");
+    const masVieja = (l: Conexion[]) => l.reduce((a, b) => (b.desde < a.desde ? b : a));
+    let echar: Conexion | undefined;
+    const deOrigen = mudas.filter((c) => c.origen === origen);
+    if (deOrigen.length >= MAX_SIN_SALUDAR_POR_ORIGEN) echar = masVieja(deOrigen);
+    else if (mudas.length >= MAX_SIN_SALUDAR || this.conexiones.size >= MAX_CONEXIONES) {
+      if (mudas.length === 0) return false;
+      const cuenta = new Map<string, Conexion[]>();
+      for (const c of mudas) cuenta.set(c.origen, [...(cuenta.get(c.origen) ?? []), c]);
+      echar = masVieja([...cuenta.values()].reduce((a, b) => (b.length > a.length ? b : a))); // la más vieja del origen que más sitios ocupa
+    }
+    if (echar) { this.cortar(echar, 4408, "saludo demasiado lento"); this.soltar(echar); }
+    return this.conexiones.size < MAX_CONEXIONES;
+  }
+
+  private atender(ws: WebSocket, origen: string): void {
+    const c: Conexion = { ws, fase: "saludo", ids: new Map(), siguienteId: 2, desde: this.ahora(), origen };
     this.conexiones.add(c);
     ws.on("message", (data: Buffer | ArrayBuffer | Buffer[], esBinario: boolean) => {
       if (esBinario) return this.cortar(c, 1003, "solo texto");
       const texto = Array.isArray(data) ? Buffer.concat(data).toString("utf8") : Buffer.from(data as ArrayBuffer).toString("utf8");
       if (c.fase === "saludo") { c.fase = "cerrada"; void this.saludar(c, texto).catch(() => this.cortar(c, 4401, "rechazado")); } // un solo mensaje de saludo por conexión
-      else if (c.fase === "viva") this.alRecibir(c, texto);
+      else if (c.fase === "viva") { try { this.alRecibir(c, texto); } catch { this.registrar("mensaje que no se pudo tratar: conexión cortada"); this.cortar(c, 4400, "canal roto"); } }
       else this.cortar(c, 4400, "canal roto");
     });
     ws.on("close", () => this.soltar(c));
@@ -133,13 +153,14 @@ export class Puente {
   private soltar(c: Conexion): void {
     c.fase = "cerrada";
     this.conexiones.delete(c);
+    c.ids.clear();
     try { c.transporteArriba?.cerrar(); } catch { /* ya cerrado */ }
     c.arriba?.then((t) => t.cerrar()).catch(() => undefined);
   }
 
   private barrer(): void {
     const ahora = this.ahora();
-    const plazo = this.o.plazoSaludoMs ?? 10_000;
+    const plazo = this.o.plazoSaludoMs ?? PLAZO_SALUDO_MS;
     for (const c of this.conexiones) {
       if (c.fase === "saludo" && ahora - c.desde > plazo) this.cortar(c, 4408, "saludo demasiado lento");
       if (c.fase === "viva" && c.telefono && !this.vigente(c.telefono)) { this.registrar(`teléfono revocado: ${c.telefono.nombre}`); this.cortar(c, 4403, "revocado"); }
@@ -219,7 +240,9 @@ export class Puente {
       id = p.id;
       const params = revisarPeticion(p, (carpeta) => this.almacen.resolverCarpeta(carpeta));
       if (c.ids.size >= MAX_PENDIENTES) throw new ErrorMovil(CODIGOS_MOVIL.demasiadasPeticiones, "demasiadas peticiones a la vez");
-      void this.reenviar(c, p.id, p.method, params);
+      const idArriba = c.siguienteId++;
+      c.ids.set(idArriba, p.id); // se apunta YA (antes de esperar al harness): así el tope cuenta también las que aún están en camino
+      void this.reenviar(c, idArriba, p.id, p.method, params);
     } catch (e) {
       if (e instanceof ErrorMovil) this.responder(c, id, { error: { code: e.codigo, message: e.message } });
       else if (e instanceof SyntaxError) this.responder(c, null, { error: { code: -32700, message: "no se pudo leer el mensaje" } });
@@ -251,13 +274,13 @@ export class Puente {
     return c.arriba;
   }
 
-  private async reenviar(c: Conexion, idTel: number | string, metodo: string, params: Record<string, unknown>): Promise<void> {
+  private async reenviar(c: Conexion, idArriba: number, idTel: number | string, metodo: string, params: Record<string, unknown>): Promise<void> {
+    const noDisponible = () => { c.ids.delete(idArriba); this.responder(c, idTel, { error: { code: CODIGOS_MOVIL.harnessNoDisponible, message: "Esme no está disponible en el ordenador" } }); };
     let t: Transporte;
-    try { t = await this.abrirArriba(c); } catch { return this.responder(c, idTel, { error: { code: CODIGOS_MOVIL.harnessNoDisponible, message: "Esme no está disponible en el ordenador" } }); }
-    const idArriba = c.siguienteId++;
-    c.ids.set(idArriba, idTel);
+    try { t = await this.abrirArriba(c); } catch { return noDisponible(); }
+    if (!c.ids.has(idArriba)) return; // la conexión ya se soltó
     try { t.enviar(JSON.stringify({ jsonrpc: "2.0", id: idArriba, method: metodo, params })); }
-    catch { c.ids.delete(idArriba); this.responder(c, idTel, { error: { code: CODIGOS_MOVIL.harnessNoDisponible, message: "Esme no está disponible en el ordenador" } }); }
+    catch { noDisponible(); }
   }
 
   private desdeArriba(c: Conexion, texto: string): void {

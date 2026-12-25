@@ -1,4 +1,4 @@
-// El glosario manda (9-nov, decidido con operador): ninguna pantalla vuelve a decir una palabra vieja. Si esta prueba cae,
+// El glosario manda: ninguna pantalla vuelve a decir una palabra vieja. Si esta prueba cae,
 // el mensaje dice el fichero, la línea, la palabra y la que se usa en su lugar. Una excepción solo entra con su motivo.
 import { describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'

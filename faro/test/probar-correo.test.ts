@@ -88,12 +88,12 @@ afterAll(() => {
 
 describe('faro probar-correo', () => {
   it('manda la carta de prueba al destino, desde el remitente, y lo dice', async () => {
-    const r = await faro(conSmtp(CONTRASENA), 'probar-correo', '--correo', 'usuario@ejemplo.com')
-    expect(r.salida).toContain('Correo de prueba mandado a usuario@ejemplo.com')
+    const r = await faro(conSmtp(CONTRASENA), 'probar-correo', '--correo', 'ana@example.com')
+    expect(r.salida).toContain('Correo de prueba mandado a ana@example.com')
     expect(r.codigo).toBe(0)
     const c = recibidas.at(-1)!
     expect(c.usuario).toBe('esme@ejemplo.com')
-    expect(c.para).toContain('usuario@ejemplo.com')
+    expect(c.para).toContain('ana@example.com')
     expect(c.de).toContain('esme@ejemplo.com')
     expect(c.datos).toContain('El correo de tu Faro funciona')
     // Y no ha tocado la carpeta de datos: probar el correo no abre la base.
@@ -102,7 +102,7 @@ describe('faro probar-correo', () => {
 
   it('una contraseña que no vale: falla, dice por qué y no la enseña', async () => {
     const mala = 'zz-otra-clave-zz'
-    const r = await faro(conSmtp(mala), 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = await faro(conSmtp(mala), 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('El correo no salió')
     expect(r.salida).toContain('not accepted')
@@ -114,7 +114,7 @@ describe('faro probar-correo', () => {
   // promesa como cualquier otro, y no sale como una excepción sin recoger con la pila y la URL.
   it('si nodemailer rechaza la URL al preparar el envío, lo dice como un fallo más y sin la contraseña', async () => {
     const url = 'smtps://yo%40gmail.com:clave-secreta@h%40x:465'
-    const r = await faro({ ...conSmtp(CONTRASENA), FARO_SMTP_URL: url }, 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = await faro({ ...conSmtp(CONTRASENA), FARO_SMTP_URL: url }, 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('El correo no salió')
     expect(r.salida).toContain('FARO_SMTP_URL')
@@ -124,7 +124,7 @@ describe('faro probar-correo', () => {
 
   it('si el servidor repite la contraseña en su error, no sale ni cifrada ni descifrada', async () => {
     const clave = 'eco-p@ss/con#cosas'
-    const r = await faro(conSmtp(clave), 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = await faro(conSmtp(clave), 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('El correo no salió')
     expect(r.salida).toContain('535')
@@ -134,7 +134,7 @@ describe('faro probar-correo', () => {
   })
 
   it('con el correo a la consola no finge que probó nada', async () => {
-    const r = await faro({ FARO_URL: 'http://localhost:8787', FARO_CORREO: 'consola' }, 'probar-correo', '--correo', 'usuario@ejemplo.com')
+    const r = await faro({ FARO_URL: 'http://localhost:8787', FARO_CORREO: 'consola' }, 'probar-correo', '--correo', 'ana@example.com')
     expect(r.codigo).toBe(1)
     expect(r.salida).toContain('consola')
   })
@@ -144,7 +144,7 @@ describe('faro probar-correo', () => {
     expect((await faro(conSmtp(CONTRASENA), 'probar-correo')).salida).toContain('Falta --correo')
     // El destino lo rechaza el Faro antes de hablar con el servidor de correo (no nodemailer después): un «;» o un
     // salto de línea en un destino no llegan nunca a la conversación SMTP.
-    for (const malo of ['no-es-un-correo', 'usuario@ejemplo.com;otro@ejemplo.com', 'usuario@ejemplo.com\r\nBcc: otro@ejemplo.com']) {
+    for (const malo of ['no-es-un-correo', 'ana@example.com;otro@ejemplo.com', 'ana@example.com\r\nBcc: otro@ejemplo.com']) {
       const r = await faro(conSmtp(CONTRASENA), 'probar-correo', '--correo', malo)
       expect(r.codigo, malo).toBe(1)
       expect(r.salida, malo).toContain('Ese correo no es válido')
@@ -159,7 +159,7 @@ describe('faro probar-correo', () => {
   it('una FARO_SMTP_URL mal escrita no enseña ni la contraseña ni la URL, y dice cómo escribirla', async () => {
     for (const clave of ['Secreta#123', 'Sec/reta123', 'Sec?reta123', '123#abc', '12/xyz', '12?xyz']) {
       const url = `smtps://yo%40gmail.com:${clave}@smtp.gmail.com:465`
-      const r = await faro({ ...conSmtp(CONTRASENA), FARO_SMTP_URL: url }, 'probar-correo', '--correo', 'usuario@ejemplo.com')
+      const r = await faro({ ...conSmtp(CONTRASENA), FARO_SMTP_URL: url }, 'probar-correo', '--correo', 'ana@example.com')
       expect(r.codigo, clave).toBe(1)
       expect(r.salida, clave).toContain('La configuración no vale')
       expect(r.salida, clave).toContain('poner-correo.sh')

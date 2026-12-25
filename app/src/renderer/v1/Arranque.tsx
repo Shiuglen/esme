@@ -2,7 +2,7 @@
 // encontró en este ordenador, reunidas a su alrededor (Reunion.tsx): la promesa, «todas tus IAs, una sola mente», dicha
 // con tus datos y no con un eslogan. Debajo, la primera tarea: pequeña, útil y editable, con tu carpeta si quieres (sin
 // ella también sirve), y quién la hará. Nada avanza solo ni se mueve sin motivo: solo mientras busca, al llegar tus IAs y
-// mientras encarga. Sin plantillas de serie (operador, 9-nov). Se salta cuando quieras («Saltar», arriba) y se repite desde el
+// mientras encarga. Sin plantillas de serie. Se salta cuando quieras («Saltar», arriba) y se repite desde el
 // rail («Ver la bienvenida»).
 import { ArrowRight, Check, FolderOpen, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'

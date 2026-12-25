@@ -84,7 +84,7 @@ def test_memoria_dni_y_olvido(ctx):
 
 
 def test_lo_aprendido_en_una_tarea_dice_de_donde_viene(ctx):
-    """«Aprendí: …» (V1.md, paso 5): lo escribe un motor en una tarea, no tú. Su fuente lo dice y su confianza es de IA."""
+    """«Aprendí: …» (v1): lo escribe un motor en una tarea, no tú. Su fuente lo dice y su confianza es de IA."""
     c, _, _ = ctx
     r = c.post("/remember", json={"text": "prefieres los planes en cinco pasos", "kind": "aprendido",
                                   "fuente": "taller:k3j9x2ab:claude-code"}, headers=H).json()
@@ -122,11 +122,12 @@ def test_busqueda_y_atlas_vacio(ctx):
     assert res and "arepas" in res[0]["text"]
 
 
-def test_ingest_usa_sistema_inmune(ctx, tmp_path):
+def test_ingest_usa_sistema_inmune(ctx, tmp_path, monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     c, _, home = ctx
     d = tmp_path / "fuente"; d.mkdir()
     (d / "a.md").write_text("# Nota\n\nUna idea normal sobre Daimon.\n")
-    (d / "ProyectoPrivado.md").write_text("# Secreto\n\nNo debe entrar.\n")
+    (d / "acme-corp.md").write_text("# Secreto\n\nNo debe entrar.\n")
     n = c.post("/ingest", json={"paths": [str(d)]}, headers=H).json()["added"]
     assert n == 1 and not any("Secreto" in e.text for e in home.hippo.events())
 

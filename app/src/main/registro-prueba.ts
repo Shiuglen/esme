@@ -1,13 +1,13 @@
-// El registro local de la prueba de la v1 (docs/V1.md, «Cómo se mide»).
+// El registro local de la prueba de la v1 («Cómo se mide»).
 //
 // La puerta de la v1 es de conducta, no de opinión: 3 de 5 personas aplican y conservan al menos un resultado en
-// 3 días distintos de la primera semana, sin ayuda de operador. Para leerla hace falta saber, de cada probador, cuándo abre
+// 3 días distintos de la primera semana, sin ayuda del equipo. Para leerla hace falta saber, de cada probador, cuándo abre
 // Esme y cuándo lanza, aplica o deshace una tarea, cuándo salta el relevo y cuándo algo falla. Eso es este fichero.
 //
 // Las reglas, por orden de importancia:
 // 1. **Apagado hasta que el probador lo enciende** (en la bienvenida o en Ajustes › Sistema). El interruptor vive en
 //    <datos de Esme>/registro/prueba.json; sin él, o roto, está apagado.
-// 2. **No sale del ordenador.** Esme no lo envía a ningún sitio: el probador abre la carpeta y se lo manda a operador si quiere.
+// 2. **No sale del ordenador.** Esme no lo envía a ningún sitio: el probador abre la carpeta y lo comparte con el equipo si quiere.
 // 3. **Nunca texto libre.** Ni el encargo, ni rutas, ni el mensaje de un fallo (puede llevar un secreto o un nombre):
 //    solo el tipo de hecho, el id al azar de la tarea, el id del motor, cuántos ficheros y la clase del fallo. Cada
 //    línea se arma campo a campo desde el formato, así que lo que un llamador pase de más no llega al disco.

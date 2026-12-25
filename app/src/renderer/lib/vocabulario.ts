@@ -1,5 +1,5 @@
 // El glosario de Esme: cada palabra que nombra algo en la ventana, en un solo sitio y en los dos idiomas.
-// Decidido con operador el 9-nov (https://example.invalid/doc): una palabra por concepto en toda la app;
+// Regla editorial: una palabra por concepto en toda la app;
 // en los botones, la que la gente ya conoce de ChatGPT, Claude o Cursor; lo poético, solo para la marca. Los nombres de
 // dentro (Taller, Faro, Tálamo, Lente, Espejo, Forja, Oficio, las vistas `esme.*` del kit) siguen en el código: nadie los ve.
 // La prueba (vocabulario.test.ts) falla si un texto visible vuelve a decir una palabra vieja (scripts/textos-visibles.mjs).

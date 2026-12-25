@@ -58,7 +58,7 @@ def test_ingest_x_absorbe_tu_x(tmp_path):
 def test_sueño_destila_y_devuelve_informe(tmp_path):
     c, _, home = _ctx(tmp_path)
     for i in range(3):
-        c.post("/remember", json={"text": f"Usuario prueba la Tálamo con Laya número {i}"}, headers=H)
+        c.post("/remember", json={"text": f"Elena prueba la Tálamo con Laya número {i}"}, headers=H)
     res = c.post("/sueño", json={}, headers=H).json()
     assert res["personas"] >= 1
     assert any(e.source == "sueño" for e in home.hippo.events())

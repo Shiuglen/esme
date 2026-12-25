@@ -61,7 +61,7 @@ describe('activar', () => {
   it('activar sin cambios es volver a la base, como un paso más que se puede deshacer', () => {
     const g = abrir()
     g.activar({ 'escalera.umbral': 0.2 }, 'la de la noche')
-    g.activar({}, 'operador prefiere la de siempre')
+    g.activar({}, 'el usuario prefiere la de siempre')
     expect(g.genomaActivo()).toBe(GENOMA_BASE)
     expect(g.estado().activa).toBeNull()
     g.deshacer()

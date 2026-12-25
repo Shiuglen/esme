@@ -4,9 +4,9 @@
 // (ANTHROPIC_API_KEY, AWS_*, GH_*, NPM_TOKEN, las de la nube…), y una tarea que astrayara
 // llevaría la cartera entera.
 //
-// La práctica es la contraria, y viene de tres sitios:
-//   · **Deska 1.37**: una cuenta por instancia con su propio HOME; una segunda cuenta «arranca
-//     desconectada, aunque tu shell tenga llaves de proveedor».
+// La práctica es la contraria: el aislamiento de credenciales se aplica por defecto:
+//   · Una cuenta por instancia con su propio HOME aislado: una segunda cuenta arranca
+//     desconectada aunque el shell del sistema tenga llaves de proveedor.
 //   · **SPACE** (Perplexity, Apache 2.0): las credenciales y el egreso **nunca viven dentro** del
 //     sandbox; se imponen desde fuera.
 //   · **@Arindam_1729**: «el HOME, las claves SSH, el llavero y las credenciales de la nube se

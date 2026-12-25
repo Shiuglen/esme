@@ -9,10 +9,10 @@ import type { TareaVista } from './hilo-de-tareas'
 import type { EventoProyecto } from './modelo'
 import { PLANTILLAS_CASA, desdePlantilla } from './plantillas'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto =>
-  ({ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', carpetas: ['/home/operador/Daimon'], por: OPERADOR, ...x })
-const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: OPERADOR, ...x })
+  ({ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', carpetas: ['/home/usuario/esme'], por: ANA, ...x })
+const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: ANA, ...x })
 const cambios = (...rutas: string[]) => ({ ficheros: rutas.length, mas: 1, menos: 0, lista: rutas.map((ruta) => ({ ruta, mas: 1, menos: 0, binario: false })) })
 
 let dir: string, taller: TallerFalso, director: Director, despertares: Array<[string, Despertar]>
@@ -25,7 +25,7 @@ const mover = (id: string, x: Partial<TareaVista>) => director.alCambiarTarea(ta
 describe('el director', () => {
   it('al crear un proyecto arranca lo que el plan diga, cada hilo con su contexto, en la carpeta del proyecto', async () => {
     const e = await director.crear([nace({ cupo: 2 }), hilo('a', { motor: 'qwen' }), hilo('b'), hilo('c'), hilo('d', { dependeDe: ['a'] })])
-    expect(taller.lanzadas.map((l) => [l.titulo, l.motor, l.carpeta])).toEqual([['Hacer a', 'qwen', '/home/operador/Daimon'], ['Hacer b', undefined, '/home/operador/Daimon']])
+    expect(taller.lanzadas.map((l) => [l.titulo, l.motor, l.carpeta])).toEqual([['Hacer a', 'qwen', '/home/usuario/esme'], ['Hacer b', undefined, '/home/usuario/esme']])
     expect(taller.lanzadas[0].texto).toContain('## Tu parte: Hacer a\nHaz a')
     expect(e.hilos.a).toMatchObject({ estado: 'trabajando', tareas: ['t1'] })
     expect(e.hilos.c.estado).toBe('en-cola')
@@ -146,14 +146,14 @@ describe('el director', () => {
       { etiqueta: 'No', consecuencia: 'Se para', efectos: [{ tipo: 'hilo-estado', hilo: h, estado: 'parado', motivo: 'dijiste que no' }, { tipo: 'nota', tema: 'plan', texto: `Sin ${h}` }, { tipo: 'ajuste', cambios: { cupo: 2 } }] }] })
     await director.crear([nace(), hilo('a'), pregunta('a'), hilo('b'), pregunta('b')])
     expect(taller.lanzadas).toEqual([])
-    director.hacer('p1', [{ tipo: 'decidido', decision: 'd-a', elegida: 1, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd-a', elegida: 1, quien: ANA }])
     await director.avanzar('p1')
     let e = director.estado('p1')!
     expect(e.hilos.a).toMatchObject({ estado: 'parado', motivo: 'dijiste que no' })
-    expect(e.memoria.plan).toMatchObject({ texto: 'Sin a', autor: OPERADOR })
+    expect(e.memoria.plan).toMatchObject({ texto: 'Sin a', autor: ANA })
     expect(e.proyecto.cupo).toBe(2)
     expect(taller.lanzadas).toEqual([])
-    director.hacer('p1', [{ tipo: 'decidido', decision: 'd-b', elegida: 0, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd-b', elegida: 0, quien: ANA }])
     await director.avanzar('p1')
     e = director.estado('p1')!
     expect(e.hilos.b.estado).toBe('trabajando')
@@ -163,7 +163,7 @@ describe('el director', () => {
     await director.crear([nace(), hilo('a'), { tipo: 'decision', id: 'd1', pregunta: '¿?', recomendada: 0, por: { tipo: 'coordinadora' }, opciones: [
       { etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'Para', consecuencia: '', efectos: [{ tipo: 'hilo-estado', hilo: 'a', estado: 'en-cola' }, { tipo: 'nota', tema: 't', texto: 'x' }] }] }])
     // a está trabajando: volver a ponerlo en cola desde «trabajando» no casa; la nota sí
-    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 1, quien: ANA }])
     const e = director.estado('p1')!
     expect(e.decisiones.d1.estado).toBe('elegida')
     expect(e.hilos.a.estado).toBe('trabajando')
@@ -174,12 +174,12 @@ describe('el director', () => {
     const no = (id: string, h: string): EventoProyecto => ({ tipo: 'decision', id, pregunta: '¿Sigo?', recomendada: 0, por: { tipo: 'coordinadora' }, opciones: [
       { etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '', efectos: [{ tipo: 'hilo-estado', hilo: h, estado: 'parado' }] }] })
     await director.crear([nace(), hilo('a'), hilo('b'), no('d1', 'a'), no('d2', 'b')])
-    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 1, quien: ANA }])
     expect(director.estado('p1')!.hilos.a.estado).toBe('parado')
     await Promise.resolve()
     expect(taller.paradas).toEqual(['t1'])
     await mover('t2', { estado: 'lista' })
-    director.hacer('p1', [{ tipo: 'decidido', decision: 'd2', elegida: 1, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd2', elegida: 1, quien: ANA }])
     expect(director.estado('p1')!.hilos.b.estado).toBe('hecho')
     expect(taller.paradas).toEqual(['t1'])
   })
@@ -188,20 +188,20 @@ describe('el director', () => {
     await mover('t1', { estado: 'lista', cambios: cambios('x.ts') })
     await director.pararHilo('p1', 'a')
     expect(taller.paradas).toEqual([])
-    expect(() => director.hacer('p1', [{ tipo: 'decidido', decision: 'nada', elegida: 0, quien: OPERADOR }])).toThrow(/no casa con el proyecto/)
+    expect(() => director.hacer('p1', [{ tipo: 'decidido', decision: 'nada', elegida: 0, quien: ANA }])).toThrow(/no casa con el proyecto/)
   })
   it('una opción que vuelve a poner en cola un hilo que falló lo reintenta', async () => {
     await director.crear([nace(), hilo('a'), { tipo: 'decision', id: 'd1', pregunta: '¿Reintento?', recomendada: 0, por: { tipo: 'coordinadora' }, opciones: [
       { etiqueta: 'Sí', consecuencia: '', efectos: [{ tipo: 'hilo-estado', hilo: 'a', estado: 'en-cola', motivo: 'otra vez' }] }, { etiqueta: 'No', consecuencia: '' }] }])
     await mover('t1', { estado: 'error', error: 'Se cayó' })
-    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 0, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 0, quien: ANA }])
     await director.avanzar('p1')
     expect(director.estado('p1')!.hilos.a).toMatchObject({ estado: 'trabajando', tareas: ['t1', 't2'] })
   })
   it('tu mensaje y tu decisión despiertan a la coordinadora', async () => {
     const opciones = [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }]
     await director.crear([nace(), { tipo: 'decision', id: 'd1', pregunta: '¿Sí?', opciones, recomendada: 0, por: { tipo: 'coordinadora' } }])
-    director.hacer('p1', [{ tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { proyecto: true }, texto: 'Escala' }, { tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }])
+    director.hacer('p1', [{ tipo: 'mensaje', id: 'm1', por: ANA, a: { proyecto: true }, texto: 'Escala' }, { tipo: 'decidido', decision: 'd1', elegida: 1, quien: ANA }])
     director.hacer('p1', [{ tipo: 'mensaje', id: 'm2', por: { tipo: 'coordinadora' }, a: { proyecto: true }, texto: 'Hecho' }])
     expect(despertares).toEqual([['p1', { tipo: 'creado' }], ['p1', { tipo: 'mensaje', id: 'm1' }], ['p1', { tipo: 'decidido', decision: 'd1' }]])
   })
@@ -220,7 +220,7 @@ describe('el director', () => {
   })
   it('un proyecto desde una plantilla de casa corre de punta a punta', async () => {
     const p = PLANTILLAS_CASA.find((x) => x.id === 'arreglar-fallo')!
-    await director.crear(desdePlantilla(p, { id: 'p1', carpetas: ['/r'], por: OPERADOR, valores: { 'el fallo': 'el botón de exportar' } }))
+    await director.crear(desdePlantilla(p, { id: 'p1', carpetas: ['/r'], por: ANA, valores: { 'el fallo': 'el botón de exportar' } }))
     for (const id of ['t1', 't2', 't3']) {
       expect(taller.lanzadas.map((l) => l.id)).toContain(id)
       await mover(id, { estado: 'lista' })   // sin cambios: hecho

@@ -49,7 +49,7 @@ export const PIEL_TINTA_Y_LUZ: Piel = {
   color: { tipo: 'libre',
     noche: { fondo: '#070b14', superficie: '#0d1424', texto: '#ece6d8', acento: '#4fe3c1', atencion: '#f2b45b', peligro: '#ff7a6b', exito: '#7ee0a1' },
     dia: { fondo: '#eeebe3', superficie: '#fbfaf6', texto: '#141821', acento: '#08705e', atencion: '#9a5b00', peligro: '#b42318', exito: '#1f7a3f' } },
-  // fondo más hondo y radios más generosos: el ADN de los productos del creador (ProyectoDemo, ui-kit; vision-2026-10-18/04-github.md)
+  // fondo más hondo y radios más generosos
   letra: { titulos: 'bodoni', texto: 'geist', escala: 1 }, forma: { radio: 1, sombra: 'honda' },
   // «nivel dios» = SaaS premium oscuro (Linear/Stripe): la escena tiene luz, el fondo resplandece, la sombra es honda y la
   // navegación es el muelle de vidrio (la píldora que se desliza). Antes: liso/ninguna/plana/leyenda — todo plano, sin fondo.
@@ -69,8 +69,7 @@ export const PIEL_VENTANAL: Piel = {
   piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
 }
 
-// «Cianotipo» (31-oct, elegida por el coordinador, aprobada por operador sin veto; docs/vision/v1/personajes.md), la piel de casa
-// hasta el 13-nov; sigue entera entre las de casa:
+// «Cianotipo», piel de casa inspirada en láminas técnicas impresas; sigue entera entre las de casa:
 // lámina técnica impresa en azul de Prusia (de los marcadores de X, familias impreso + láminas), fría y seria como una
 // herramienta de ingeniería, PERO se entibia donde importa: «te necesita» en coral y «terminado» en ámbar (del Risograma).
 // De día, papel cianotipo claro. Grotesca para los títulos, Geist para leer. El personaje por defecto es el trazo vivo.
@@ -84,7 +83,7 @@ export const PIEL_CIANOTIPO: Piel = {
   piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
 }
 
-// La piel de casa: «Tinta» (13-nov, visión «Esme entera»: https://example.invalid/doc). Papel cálido y
+// La piel de casa: «Tinta» (visión «Esme entera»). Papel cálido y
 // tinta de día; tinta cálida y luz de noche. Un solo acento esmeralda, que solo sale en lo que trabaja, lo comprobado y la
 // acción principal; ámbar para lo que te necesita, bermellón para lo que falla y violeta tinta para la memoria (sus notas al
 // margen). Serif de óptica variable (Newsreader) para lo que pides y lo que te entrega; Geist para la interfaz. Superficies

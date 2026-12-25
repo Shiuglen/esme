@@ -1,9 +1,9 @@
 // Tres propuestas de piel por defecto nuevas (?pieza=pieles-nuevas&piel=cianotipo|risograma|fosforo), ni de Ventanal ni
-// de la Esme vieja. Inspiradas en los marcadores de X (docs/investigacion/2026-10-25-marcadores-diseno.md) SIN copiar:
+// de la Esme vieja. Inspiradas en referencias editoriales y de imprenta SIN copiar:
 //  · cianotipo — lámina técnica / impreso en azul de Prusia (familias b+d);
 //  · risograma — semitono cálido con una tinta riso (familia b);
 //  · fósforo   — terminal de caracteres, oscuro técnico (familias c+e).
-// Se ve una maqueta honesta (muesca con Esme, portada, una tarjeta con permiso y chips). La elección la hace operador.
+// Se ve una maqueta honesta (muesca con Esme, portada, una tarjeta con permiso y chips). La elección la hace el equipo.
 import { useEffect } from 'react'
 import { vestirApp } from '../tinta/vestir'
 import { PIEL_BASE, type Piel } from '../tinta/piel'

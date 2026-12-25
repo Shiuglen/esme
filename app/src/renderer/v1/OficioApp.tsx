@@ -1,7 +1,7 @@
 // La interfaz de la v1, «Oficio» (spec 2026-10-31-esme-v1-colaboradores): la plantilla monta el puesto de trabajo. Arriba,
 // la muesca (el oficio, Esme con su barra de órdenes y la cuenta de lo que te necesita); a la izquierda, tus
-// conversaciones y debajo las secciones de la plantilla; en el centro, la sección. Esme abre conversando (P0-1, operador
-// 9-nov): Inicio es la caja en el centro (v1/Conversar.tsx) y cada conversación se abre ahí mismo (v1/Documento.tsx). A la
+// conversaciones y debajo las secciones de la plantilla; en el centro, la sección. Esme abre conversando:
+// Inicio es la caja en el centro (v1/Conversar.tsx) y cada conversación se abre ahí mismo (v1/Documento.tsx). A la
 // derecha, en las demás secciones, tu equipo con sus aparatos y lo que el oficio ya sabe. Los colores son los de la piel
 // puesta: el oficio cambia la estructura, la piel cambia el aspecto.
 import { ArrowUp, Blocks, Brain, ChevronDown, FolderKanban, FolderOpen, FolderPlus, LayoutList, Palette, Settings2, Shapes, SquarePen, SquareTerminal, type LucideIcon } from 'lucide-react'
@@ -573,7 +573,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
 }
 
 /** Tu equipo: con qué trabaja Esme (tu suscripción, tu cuenta o tus claves), lo ocupado en su estado más urgente y lo libre,
- *  cada uno con su aparato; y lo que sabe el oficio. Nunca el nombre de un CLI: Esme es el harness (operador, 9-nov). */
+ *  cada uno con su aparato; y lo que sabe el oficio. Nunca el nombre de un CLI: Esme es el harness. */
 const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
   const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
     const p = proveedorDe(t.motor, t.modelo, t.motorNombre), a = acc[p.id]

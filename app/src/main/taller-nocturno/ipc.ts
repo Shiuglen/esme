@@ -67,7 +67,7 @@ export function registerNoche(o: { avisar(a: AvisoNoche): void }) {
   const conBateria = () => { try { return powerMonitor.isOnBatteryPower() } catch { return false } }
 
   // de donde salen tus tareas de examen: el repositorio de esta copia de Esme (si corre desde el código) o los de siempre
-  const candidatos = [...(app.isPackaged ? [] : [resolve(app.getAppPath(), '..')]), join(homedir(), 'Daimon'), join(homedir(), 'esme'), join(homedir(), 'Esme')]
+  const candidatos = [...(app.isPackaged ? [] : [resolve(app.getAppPath(), '..')]), join(homedir(), 'esme'), join(homedir(), 'Esme')]
   const tareas = leerBanco(TAREAS).tareas
 
   servicio = new ServicioNoche({

@@ -1,6 +1,6 @@
 // El banco: el examen fijo con que Esme se mide a sí misma (la apuesta 2 de «Esme vital»: Esme se mejora sola).
 //
-// Cada tarea es un trabajo real de operador, sacado del commit que hizo una de sus sesiones de Claude Code: el repo justo antes
+// Cada tarea es un trabajo real del equipo, sacado del commit que hizo una sesión de desarrollo: el repo justo antes
 // (`commit^`), lo que se pidió (el mensaje del commit) y las pruebas que ese commit escribió. Antes del commit, esas pruebas
 // fallan; con el commit, pasan todas, dos veces seguidas (lo comprueba `scripts/banco.ts oro`). Es la forma de SWE-bench,
 // con trabajo de verdad de la persona y no con problemas inventados: la vara es la suya.
@@ -36,9 +36,9 @@ export type TareaBanco = {
   f2p: string[]
   /** Cuántas pruebas pasan con el commit (las de f2p y las que ya pasaban). Menos que esto no pasa. */
   total: number
-  /** La sesión de Claude Code que lo hizo, si el commit la nombra (las de la nube sí; las del PC de operador, no). */
+  /** La sesión que lo hizo, si el commit la nombra (las de la nube sí; las locales, no). */
   sesion: string | null
-  /** El tamaño del cambio de operador (sin pruebas): para repartir tareas grandes y pequeñas en cada grupo. */
+  /** El tamaño del cambio de referencia (sin pruebas): para repartir tareas grandes y pequeñas en cada grupo. */
   tamano: { lineas: number; ficheros: number }
 }
 
@@ -80,7 +80,7 @@ export function leerBanco(x: unknown): Banco {
   return { tareas, errores }
 }
 
-/** Lo que se le pide a la IA: lo que pidió operador, y el examen a la vista. */
+/** Lo que se le pide a la IA: el encargo original y el examen a la vista. */
 export function encargoDe(t: TareaBanco): string {
   const lista = t.pruebas.map((p) => `- ${p}`).join('\n')
   const como = t.lenguaje === 'ts' ? 'Las pruebas son de vitest (en `app/`).' : 'Las pruebas son de pytest (desde la raíz).'

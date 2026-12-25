@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
 import { AUTOMATICO, esConversacion, motorDeEleccion, opcionesProveedor, proveedorGuardado, saludo } from './conversaciones'
 
-// P0-1 (operador, 9-nov): Esme abre conversando. Cada conversación es una tarea del Taller; el lateral las lista por días.
+// Esme abre conversando. Cada conversación es una tarea del Taller; el lateral las lista por días.
 const t = (id: string, o: Partial<TareaTaller> = {}): TareaTaller => ({
   id, titulo: `Tarea ${id}`, texto: 'hola', motor: 'claude-code', motorNombre: 'Claude Code', carpeta: null, estado: 'lista',
   copia: null, inicio: 0, turnos: 1, ...o,
