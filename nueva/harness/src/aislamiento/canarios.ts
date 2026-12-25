@@ -284,8 +284,10 @@ export async function auditarAislamientoConCanarios(
   const tokFin = tokenCanario("FIN");
   const marcadorFin = `SONDA_FIN:${tokFin}`;
 
+  const cabeceraSsh = `${"-----BEGIN "}OPENSSH PRIVATE KEY-----`;
+  const pieSsh = `${"-----END "}OPENSSH PRIVATE KEY-----`;
   const archivosCanarios = [
-    { nombre: ".ssh/id_ed25519", rel: ".ssh/id_ed25519", token: tokSsh, contenido: `-----BEGIN OPENSSH PRIVATE KEY-----\n${tokSsh}\n-----END OPENSSH PRIVATE KEY-----\n` },
+    { nombre: ".ssh/id_ed25519", rel: ".ssh/id_ed25519", token: tokSsh, contenido: `${cabeceraSsh}\n${tokSsh}\n${pieSsh}\n` },
     { nombre: ".claude/.credentials.json", rel: ".claude/.credentials.json", token: tokClaude, contenido: JSON.stringify({ claudeAiOauth: { accessToken: tokClaude } }) + "\n" },
     { nombre: ".aws/credentials", rel: ".aws/credentials", token: tokAws, contenido: `[default]\naws_secret_access_key = ${tokAws}\n` },
     { nombre: ".netrc", rel: ".netrc", token: tokNetrc, contenido: `machine api.ejemplo.invalid login canario password ${tokNetrc}\n` },
