@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """La procedencia de una mente: ¿cuántos recuerdos dicen de dónde vienen y quién los escribió?
 
-La v1 lo pide para el 100 % (`docs/V1.md`, «Procedencia»). Este guion lo cuenta en una mente de verdad sin cargar la
+La v1 lo pide para el 100 % («Procedencia»). Este guion lo cuenta en una mente de verdad sin cargar la
 lente ni cambiar nada: abre `mem.db` solo para leer y mira la fuente y la confianza de cada recuerdo. Lo olvidado no cuenta (ya no tiene
 texto); lo que dejó de valer sí, porque sigue en la historia. No enseña ningún texto, solo etiquetas. Cuesta 0 € y
 0 fichas.

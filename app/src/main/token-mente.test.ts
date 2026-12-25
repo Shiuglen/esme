@@ -42,7 +42,7 @@ describe('el token de la mente', () => {
     expect(crearTokenMente(l)()).toMatch(/^[0-9a-f]{64}$/)
   })
 
-  // 12-nov, en el PC de operador: Esme arrancó una vez sin acceso al llavero (sin D-Bus) y, como no podía leer el token
+  // Regresión real: Esme arrancó una vez sin acceso al llavero (sin D-Bus) y, como no podía leer el token
   // guardado, lo cambió por otro. Las IAs que tuvieran la mente conectada se habrían quedado con la llave vieja.
   it('un token guardado que ahora no se puede leer no se pisa: vale uno solo para esta sesión', () => {
     const l = llavero('cifrado con el llavero de tu escritorio')

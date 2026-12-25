@@ -1,17 +1,15 @@
 # Esme v1 para colaboradores: una interfaz nueva y las plantillas como capacidades (31 oct 2026)
 
-> Encargo de operador (31-oct): «el diseño sigue pegado a la Esme de siempre». Ventanal cambió la **piel**; la
-> **estructura** (un muelle con secciones fijas y una portada de panel) seguía siendo la de octubre. Esta spec rompe
-> la estructura. Alcance de este hilo: **(a) la interfaz nueva** y **(b) las plantillas como capacidades**, a nivel de
-> diseño y de modelo. El inicio de sesión y la app de versiones («tipo DEP») los lleva otro hilo; el inventario de
-> aplicaciones y la segunda pasada a X, otro. Aquí solo se citan donde se tocan.
+> 31-oct-2026. Esta spec replantea la **estructura** de la interfaz (más allá de cambiar la piel) y define las
+> **plantillas como capacidades** componibles. El inicio de sesión y las versiones firmadas se documentan aparte en
+> `2026-10-31-esme-dev-y-faro.md`.
 
 ## 1. Tres modelos de interfaz, radicalmente distintos
 
 No son tres pieles: son tres respuestas distintas a «¿qué es Esme cuando la abres?». Los tres enseñan el mismo día de
 trabajo (dos plantillas: *Auditoría ofensiva* y *Despacho*), para comparar la interfaz y no el contenido. Prototipos en
 el laboratorio: `?pieza=v1&dir=oficio|mesa|bandeja&plantilla=hacker|abogada`. Código en
-`app/src/renderer/laboratorio/v1/`. Capturas en `docs/vision/v1/`.
+`app/src/renderer/laboratorio/v1/`.
 
 | | **Oficio** | **Mesa** | **Bandeja** |
 |---|---|---|---|
@@ -22,16 +20,14 @@ el laboratorio: `?pieza=v1&dir=oficio|mesa|bandeja&plantilla=hacker|abogada`. C�
 | De quién es la estructura | **de la plantilla** (secciones, paleta, agentes, órdenes, memoria) | de Esme | de Esme |
 | Teclado / uso diario | muy bueno (⌘K, `/`, secciones) | pobre (arrastrar) | muy bueno |
 | Pantalla pequeña | bien (el rail se pliega) | mal (lo espacial no cabe) | bien |
-| Familia de tus guardados | D (objetos y láminas) + la muesca de lo no visual | D + F (objetos con peso, física) | E (pulido técnico) + el «inbox por demanda» de Deska |
 
 ### La elegida: **Oficio**, con lo mejor de las otras dos
 
 1. **Es la única en la que la plantilla ES la interfaz.** Con Oficio, instalar «Despacho» o «Auditoría ofensiva» cambia
-   las secciones, la paleta, los agentes, las órdenes y lo que se sabe; las capturas lo enseñan: la misma app parece dos
-   productos. Es exactamente el encargo (b), y es lo que nadie hace: Claude Code, Cursor o Deska tienen *una* interfaz
-   para todos.
-2. **Sirve para trabajar a diario.** «Hoy» ordena por lo que pide de ti (lo de Bandeja, que también es la práctica del
-   *inbox por demanda* de Deska); las decisiones son tarjetas con sus botones (la «aprobación como objeto»); y la barra
+   las secciones, la paleta, los agentes, las órdenes y lo que se sabe: la misma app se adapta a cada disciplina como un
+   entorno propio, frente a las herramientas de agentes con *una* única interfaz fija para todos.
+2. **Sirve para trabajar a diario.** «Hoy» ordena por lo que pide de ti (un *inbox por demanda*); las decisiones son
+   tarjetas con sus botones (la «aprobación como objeto»); y la barra
    de órdenes vive en la muesca, con el estado de Esme al lado.
 3. **Escala a colaboradores.** El equipo humano está arriba a la derecha; cada colaborador puede tener otro oficio en la
    misma mente de equipo.
@@ -111,7 +107,7 @@ puede tener varios oficios y cambiar con el selector de la muesca.
 Plantillas de casa para la v1: **Esme** (general: Hoy, Tareas, Memoria, Terminal), **Auditoría ofensiva** y **Despacho**.
 La de auditoría lleva en su descripción y en su rumbo que es **solo con permiso firmado** (alcance en «Lo que ya sabe»).
 
-## 3b. Instalar una plantilla es componerla, nunca un bloque cerrado (decisión de operador, 31-oct)
+## 3b. Instalar una plantilla es componerla, nunca un bloque cerrado
 
 Toda plantilla se integra **como quiera cada persona**. La instalación (F4) nace en capas:
 
@@ -152,7 +148,5 @@ no entra en la v1. El núcleo del Lienzo ya queda preparado (ver su spec, «Cami
 5. **F5 — Lienzo** (sustituye a Mesa, 31-oct): la vista `esme.lienzo` y la plantilla estrella «Lienzo». Spec propia:
    `2026-10-31-lienzo.md`.
 
-## 5. Lo que no entra en este hilo
-- Inicio de sesión y cuentas; la app de versiones con canales (otro hilo).
-- El catálogo de lo pequeño de X y el inventario de aplicaciones (otro hilo); cuando estén en `docs/investigacion/`, sus
-  microinteracciones se reparten por las fases de arriba.
+## 5. Lo que queda fuera de esta spec
+- Inicio de sesión, cuentas y distribución de versiones con canales (ver `2026-10-31-esme-dev-y-faro.md`).

@@ -1,9 +1,8 @@
 # La vista de los procesos: la casa se mira y el que se desboca, suelto (2026-10-23)
 
-> Taller `taller-01`, turno 41. Fila 21 del acta del 21-oct, segunda mitad: el medidor ya estaba
-> (`presion.ts`, la herramienta `ver_presion` en manos del agente); lo que faltaba era **la vista
-> para ti**: qué pesa ahora y, si algo se desboca, soltarlo con un par de clics (MonoCode 0.15 lo
-> tiene; Esme tenía el número solo en palabras para el agente).
+> El medidor de presión de recursos ya existía (`presion.ts`, con la herramienta `ver_presion`);
+> lo que faltaba era **la vista en la interfaz**: qué pesa ahora y, si un subproceso se desboca,
+> soltarlo con un par de clics.
 
 ## Qué se rompía
 

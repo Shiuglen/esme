@@ -20,7 +20,7 @@ export type DatosEdicion = {
   puertoMente: number
   /** El icono de la ventana, de la bandeja y del instalador (en resources/). */
   icono: string
-  /** Desde el código, la carpeta de su mente dentro de ~/Daimon/data. */
+  /** Desde el código, la carpeta de su mente dentro de ~/esme/data. */
   menteDesarrollo: string
 }
 

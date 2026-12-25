@@ -85,7 +85,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   const pasosFlujo = flujo ? relevosDeFlujo({ pasos: flujo.pasos ?? [], oficios: flujo.oficios }, ['·'], roles.map((r) => r.id)) : []
   const flujoOk = flujoLanzable(pasosFlujo)
   const regla = arena || enFlujo ? null : cuandoDe(cuando, Date.now())
-  // Se elige un proveedor o una suscripción, nunca un CLI (operador, 9-nov): cada opción lleva el motor que Esme lanza por
+  // Se elige un proveedor o una suscripción, nunca un CLI: cada opción lleva el motor que Esme lanza por
   // ella. Un motor recordado que ya no es una opción (un agente con su propia configuración) vuelve a «Automático».
   const opcionesProveedor = proveedoresElegibles(instalados)
   const auto = motor === AUTO || !opcionesProveedor.some((o) => o.motor === motor)

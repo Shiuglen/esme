@@ -96,7 +96,7 @@ def test_sin_mente_lo_dice(tmp_path):
 
 
 def test_la_mente_se_abre_solo_para_leer(tmp_path, monkeypatch):
-    """Se lee la mente de operador mientras Esme la usa: la conexión del guion no puede escribir nada."""
+    """Se lee la mente local mientras Esme la usa: la conexión del guion no puede escribir nada."""
     Home(tmp_path / "mente", encoder=fake_encoder(32)).hippo.db.close()
     conectar, puede_escribir = proc.sqlite3.connect, []
 

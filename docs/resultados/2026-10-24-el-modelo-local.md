@@ -1,6 +1,6 @@
 # El modelo local: medido, y por qué todavía no sirve (24 oct 2026)
 
-La idea viene de tus marcadores (runonweb, de midudev): **un proveedor que nunca se agota**, porque corre en tu equipo.
+Objetivo: evaluar **un proveedor local que nunca se agota** (inspirado en iniciativas locales como `runonweb`), corriendo directamente en el equipo.
 
 ## Lo que hay en este equipo
 - **Tarjeta**: NVIDIA RTX 4050 Laptop, 6 GB de VRAM (libre: 13 MiB usados).

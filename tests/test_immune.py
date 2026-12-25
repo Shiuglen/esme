@@ -13,15 +13,54 @@ def test_redacta_password():
     assert "hunter2" not in a and "Clave.123" not in b
 
 
-def test_excluye_firme():
-    for t in ["Proyecto ProyectoPrivado", "la proyecto privado", "ProyectoPrivado deploy",
-              "/run/media/usuario/0000000000000000/x", "ssh 10.0.0.10"]:
+def test_sin_exclusiones_por_defecto(monkeypatch):
+    monkeypatch.delenv("ESME_EXCLUDE_PATTERNS", raising=False)
+    monkeypatch.setenv("ESME_EXCLUDE_FILE", "")
+    assert not is_excluded("Daimon memoria")
+    assert not is_excluded("acme-corp")
+
+
+def test_excluye_por_env(monkeypatch):
+    monkeypatch.setenv(
+        "ESME_EXCLUDE_PATTERNS",
+        r"acme-corp|project[\s_-]*omega|proyecto[\s_-]*omega|198\.51\.100\.10",
+    )
+    for t in [
+        "Proyecto acme-corp",
+        "la nota de project-omega",
+        "PROYECTO ÓMEGA deploy",
+        "/mnt/data/acme-corp/x",
+        "ssh 198.51.100.10",
+    ]:
         assert is_excluded(t), t
     assert not is_excluded("Daimon memoria")
 
 
-def test_clean():
-    assert clean("hablemos de ProyectoPrivado") is None
+def test_excluye_por_fichero(tmp_path, monkeypatch):
+    monkeypatch.delenv("ESME_EXCLUDE_PATTERNS", raising=False)
+    cfg = tmp_path / "esme"
+    cfg.mkdir()
+    (cfg / "exclude.txt").write_text(
+        "# Comentario ignorado\n\nacme-corp\nproject[\\s_-]*omega\n198\\.51\\.100\\.10\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("ESME_EXCLUDE_FILE", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert is_excluded("Notas de ACME-CORP")
+    assert is_excluded("Deploy de Project_Omega en 198.51.100.10")
+    assert not is_excluded("Daimon memoria")
+
+
+def test_patron_invalido_no_rompe(monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", "sin-cerrar[abc\nacme-corp")
+    assert is_excluded("literal sin-cerrar[abc")
+    assert is_excluded("acme-corp")
+    assert not is_excluded("texto normal")
+
+
+def test_clean(monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
+    assert clean("hablemos de ProjectOmega") is None
     assert clean("token: abcdefghijklmnop") == "token: [SECRET_REDACTED]"
     assert clean("hola") == "hola"
 

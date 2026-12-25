@@ -32,19 +32,24 @@ const PANTALLAS = [
   ["4-recibos", "&demo=1&pestana=recibos"],
   ["4b-recibo-comprobado", `&demo=1&pestana=recibos&recibo=${idDe("comprobada")}`],
   ["4c-recibo-no-paso", `&demo=1&pestana=recibos&recibo=${idDe("no-paso")}`],
+  ["4d-recibo-no-paso-falló", `&demo=1&pestana=recibos&recibo=${idDe("no-paso")}`, async (p) => { await p.getByText("Ver qué falló").first().click(); await p.getByText("Ver cómo se comprobó").first().click().catch(() => {}); }],
 ];
+// El reloj queda fijo para que las capturas de claro y oscuro (y las de otro día) enseñen la misma hora y los mismos «hace X minutos».
+const RELOJ = `(() => { const F = 1794790000000, R = Date; class D extends R { constructor(...a) { if (a.length === 0) super(F); else super(...a); } static now() { return F; } } globalThis.Date = D; })();`;
 
 const navegador = await chromium.launch({ executablePath: chrome, headless: true, args: ["--no-sandbox"] });
 try {
   for (const tema of ["claro", "oscuro"]) {
-    const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: tema === "oscuro" ? "dark" : "light", reducedMotion: "reduce", locale: "es-ES" });
-    for (const [nombre, params] of PANTALLAS) {
+    const ctx = await navegador.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: tema === "oscuro" ? "dark" : "light", reducedMotion: "reduce", locale: "es-ES", timezoneId: "Europe/Madrid" });
+    for (const [nombre, params, accion] of PANTALLAS) {
       const p = await ctx.newPage();
+      await p.addInitScript(RELOJ);
       const errores = [];
       p.on("pageerror", (e) => errores.push(String(e)));
       p.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
       await p.goto(`${base}/?tema=${tema}${params}`);
       await p.waitForTimeout(1800);
+      if (accion) { await accion(p); await p.waitForTimeout(400); }
       // la hoja entera, no solo lo que cabe en pantalla
       const alto = await p.evaluate(() => Math.max(844, ...[...document.querySelectorAll("*")].map((e) => e.scrollHeight)));
       await p.setViewportSize({ width: 390, height: Math.min(alto, 2400) });

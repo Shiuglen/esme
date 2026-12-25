@@ -4,10 +4,10 @@ import { eventosDeTarea, estadoDeTarea, pasosDePlan, type TareaVista } from './h
 import type { EstadoHilo, EventoLeido, EventoProyecto } from './modelo'
 import { aplicar, reducir } from './reductor'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 const leidos = (evs: EventoProyecto[]): EventoLeido[] => evs.map((e, n) => ({ ...e, n, ts: 1000 + n }))
-const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto => ({ tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: OPERADOR, ...x })
-const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: OPERADOR, ...x })
+const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto => ({ tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: ANA, ...x })
+const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: ANA, ...x })
 const estado = (h: string, e: EstadoHilo, motivo?: string): EventoProyecto => ({ tipo: 'hilo-estado', hilo: h, estado: e, ...(motivo ? { motivo } : {}) })
 const proyecto = (...evs: EventoProyecto[]) => reducir(leidos(evs))!
 const opciones = [{ etiqueta: 'En el PC', consecuencia: '' }, { etiqueta: 'En el 101', consecuencia: '' }]
@@ -15,7 +15,7 @@ const opciones = [{ etiqueta: 'En el PC', consecuencia: '' }, { etiqueta: 'En el
 describe('la bandeja', () => {
   it('lo que tiene a un agente parado por ti va primero; lo que puede esperar, al final', () => {
     const e = proyecto(nace(), hilo('a'), hilo('b'), hilo('c'), hilo('d', { dependeDe: ['c'] }),
-      { tipo: 'decision', id: 'd1', pregunta: '¿Dónde corre?', opciones, recomendada: 1, por: OPERADOR },
+      { tipo: 'decision', id: 'd1', pregunta: '¿Dónde corre?', opciones, recomendada: 1, por: ANA },
       estado('b', 'para-revisar'), { tipo: 'ficheros', hilo: 'b', rutas: ['x.ts', 'y.ts'] },
       estado('c', 'fallido', 'Se quedó sin cuota'),
       estado('a', 'te-espera', 'pide permiso para borrar dist'))
@@ -29,8 +29,8 @@ describe('la bandeja', () => {
   })
   it('una decisión que bloquea sube; una ya decidida desaparece', () => {
     const e = proyecto(nace(), hilo('a'), estado('a', 'para-revisar'),
-      { tipo: 'decision', id: 'd1', pregunta: '¿Borro la rama vieja?', opciones, recomendada: 0, hilo: 'a', bloquea: true, por: OPERADOR },
-      { tipo: 'decision', id: 'd2', pregunta: '¿Verde?', opciones, recomendada: 0, por: OPERADOR }, { tipo: 'decidido', decision: 'd2', elegida: 0, quien: OPERADOR })
+      { tipo: 'decision', id: 'd1', pregunta: '¿Borro la rama vieja?', opciones, recomendada: 0, hilo: 'a', bloquea: true, por: ANA },
+      { tipo: 'decision', id: 'd2', pregunta: '¿Verde?', opciones, recomendada: 0, por: ANA }, { tipo: 'decidido', decision: 'd2', elegida: 0, quien: ANA })
     expect(bandeja(e).map((x) => [x.tipo, x.frase])).toEqual([
       ['decision', '¿Borro la rama vieja? («Hacer a» espera tu respuesta)'],
       ['para-revisar', '«Hacer a» terminó: revisa y tráelo a casa'],
@@ -67,7 +67,7 @@ describe('la bandeja', () => {
   it('cuando todo acabó, pregunta si el proyecto está hecho (una vez cerrado, ya no)', () => {
     const e = proyecto(nace(), hilo('a'), estado('a', 'hecho'))
     expect(bandeja(e).map((x) => x.tipo)).toEqual(['terminado'])
-    expect(bandeja(aplicar(e, { tipo: 'ajuste', cambios: { estado: 'hecho' }, por: OPERADOR, n: 99, ts: 9999 }))).toEqual([])
+    expect(bandeja(aplicar(e, { tipo: 'ajuste', cambios: { estado: 'hecho' }, por: ANA, n: 99, ts: 9999 }))).toEqual([])
   })
 })
 
@@ -144,9 +144,9 @@ describe('el puente con el Taller', () => {
     expect(e.hilos.a).toMatchObject({ estado: 'fallido', motivo: 'El motor dejó de responder' })
   })
   it('lo que se trajo a casa va a la biblioteca, una vez', () => {
-    const lista = t({ estado: 'lista', cambios: cambios('a.ts'), aplicada: { cuando: 1, modo: 'carpeta', ficheros: 1, destino: '/home/operador/Daimon', commit: 'abc123' } })
+    const lista = t({ estado: 'lista', cambios: cambios('a.ts'), aplicada: { cuando: 1, modo: 'carpeta', ficheros: 1, destino: '/home/usuario/esme', commit: 'abc123' } })
     const r = seguir(proyecto(nace(), hilo('a')), lista)
-    expect(r.e.resultados).toMatchObject([{ tipo: 'commit', ref: 'abc123', titulo: '1 ficheros en /home/operador/Daimon', hilo: 'a' }])
+    expect(r.e.resultados).toMatchObject([{ tipo: 'commit', ref: 'abc123', titulo: '1 ficheros en /home/usuario/esme', hilo: 'a' }])
     expect(seguir(r.e, lista).evs).toEqual([])
     expect(seguir(proyecto(nace(), hilo('a')), t({ ...lista, aplicada: { cuando: 1, modo: 'rama', ficheros: 2, destino: 'esme/abc' } })).e.resultados).toMatchObject([{ tipo: 'rama', ref: 'esme/abc' }])
     expect(seguir(proyecto(nace(), hilo('a')), t({ ...lista, aplicada: { cuando: 1, modo: 'exportada', ficheros: 2, destino: '/tmp/x.patch' } })).e.resultados).toMatchObject([{ tipo: 'fichero', ref: '/tmp/x.patch' }])

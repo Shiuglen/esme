@@ -37,7 +37,7 @@ describe('los temas de la constelación', () => {
     expect(nombreDeTema({ terms: ['quieras', 'necesitamos'], label: 'quieras · necesitamos' })).toBe('Necesitamos')
     expect(nombreDeTema({ terms: ['git', 'diff'], label: 'git · diff' })).toBe('Git')
     expect(nombreDeTema({ terms: ['dragón', 'renders'], label: 'dragón · renders' })).toBe('Dragón')
-    expect(nombreDeTema({ terms: ['ProyectoDemo', 'DeepSeek'], label: 'ProyectoDemo · DeepSeek' })).toBe('ProyectoDemo')
+    expect(nombreDeTema({ terms: ['Esme', 'DeepSeek'], label: 'Esme · DeepSeek' })).toBe('Esme')
     expect(nombreDeTema({ terms: [], label: '' })).toBe('')
   })
   it('se rotulan solo los más grandes', () => {

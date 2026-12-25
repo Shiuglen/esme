@@ -4,10 +4,10 @@ import type { EstadoHilo, EventoLeido, EventoProyecto } from './modelo'
 import { cadenaDetras, llevadoPor, llevaTodo, planificar, testigosPara } from './plan'
 import { reducir } from './reductor'
 
-const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+const ANA = { tipo: 'persona' as const, nombre: 'ana' }
 const leidos = (evs: EventoProyecto[]): EventoLeido[] => evs.map((e, n) => ({ ...e, n, ts: 1000 + n }))
-const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto => ({ tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: OPERADOR, ...x })
-const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: id, encargo: `Haz ${id}`, por: OPERADOR, ...x })
+const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): EventoProyecto => ({ tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: ANA, ...x })
+const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: id, encargo: `Haz ${id}`, por: ANA, ...x })
 const estado = (h: string, e: EstadoHilo): EventoProyecto => ({ tipo: 'hilo-estado', hilo: h, estado: e })
 const proyecto = (...evs: EventoProyecto[]) => reducir(leidos(evs))!
 
@@ -117,12 +117,12 @@ describe('el plan', () => {
   it('una decisión abierta que bloquea deja al hilo esperando; una que no bloquea, no', () => {
     const opciones = [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }]
     const e = proyecto(nace(), hilo('a'), hilo('b'),
-      { tipo: 'decision', id: 'd1', pregunta: '¿Borro la rama vieja?', opciones, recomendada: 1, hilo: 'a', bloquea: true, por: OPERADOR },
-      { tipo: 'decision', id: 'd2', pregunta: '¿Verde o azul?', opciones, recomendada: 0, hilo: 'b', por: OPERADOR })
+      { tipo: 'decision', id: 'd1', pregunta: '¿Borro la rama vieja?', opciones, recomendada: 1, hilo: 'a', bloquea: true, por: ANA },
+      { tipo: 'decision', id: 'd2', pregunta: '¿Verde o azul?', opciones, recomendada: 0, hilo: 'b', por: ANA })
     expect(planificar(e)).toMatchObject({ arrancar: ['b'], esperan: [{ hilo: 'a', por: 'decision', decisiones: ['d1'] }] })
     const decidido = proyecto(nace(), hilo('a'),
-      { tipo: 'decision', id: 'd1', pregunta: '¿Borro la rama vieja?', opciones, recomendada: 1, hilo: 'a', bloquea: true, por: OPERADOR },
-      { tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR })
+      { tipo: 'decision', id: 'd1', pregunta: '¿Borro la rama vieja?', opciones, recomendada: 1, hilo: 'a', bloquea: true, por: ANA },
+      { tipo: 'decidido', decision: 'd1', elegida: 1, quien: ANA })
     expect(planificar(decidido).arrancar).toEqual(['a'])
   })
   it('dos hilos con zonas que se pisan no trabajan a la vez, tampoco si arrancan en la misma vuelta', () => {
@@ -141,7 +141,7 @@ describe('el plan', () => {
     expect(planificar(e2).arrancar).toEqual(['c'])
   })
   it('con el proyecto en pausa, o el presupuesto gastado, no arranca nada', () => {
-    const pausa = proyecto(nace(), hilo('a'), { tipo: 'ajuste', cambios: { estado: 'pausado' }, por: OPERADOR })
+    const pausa = proyecto(nace(), hilo('a'), { tipo: 'ajuste', cambios: { estado: 'pausado' }, por: ANA })
     expect(planificar(pausa)).toMatchObject({ arrancar: [], esperan: [{ hilo: 'a', por: 'proyecto' }] })
     const caro = proyecto(nace({ presupuesto: { tope: 1, moneda: 'USD' } }), hilo('a'), hilo('b'), estado('a', 'trabajando'), { tipo: 'uso', hilo: 'a', entrada: 10, salida: 10, coste: 0.5 }, { tipo: 'uso', hilo: 'a', entrada: 1, salida: 1, coste: 0.5 })
     expect(planificar(caro)).toMatchObject({ arrancar: [], esperan: [{ hilo: 'b', por: 'presupuesto', detalle: 'se gastó 1 de 1 USD' }] })

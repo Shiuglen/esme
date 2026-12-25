@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest'
 import { aplicar, reducir } from './reductor'
 import type { EventoLeido, EventoProyecto } from './modelo'
 
-const OPERADOR = { tipo: 'persona', nombre: 'operador' } as const
+const ANA = { tipo: 'persona', nombre: 'ana' } as const
 const COORD = { tipo: 'coordinadora' } as const
 // numera y pone hora a una lista de eventos, como saldrían del registro
 const leidos = (evs: EventoProyecto[], t0 = 1000): EventoLeido[] => evs.map((e, n) => ({ ...e, n, ts: t0 + n }))
-const nace: EventoProyecto = { tipo: 'proyecto', id: 'p1', nombre: 'Esme Proyectos', objetivo: 'Que Esme tenga proyectos', por: OPERADOR }
+const nace: EventoProyecto = { tipo: 'proyecto', id: 'p1', nombre: 'Esme Proyectos', objetivo: 'Que Esme tenga proyectos', por: ANA }
 const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto =>
   ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: COORD, ...x })
 
@@ -128,14 +128,14 @@ describe('la biblioteca', () => {
 
 describe('la conversación', () => {
   it('los mensajes al proyecto y a un hilo se guardan en orden; a un hilo que no existe, no', () => {
-    const e = reducir(leidos([nace, hilo('a'), { tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { proyecto: true }, texto: 'Escala' },
+    const e = reducir(leidos([nace, hilo('a'), { tipo: 'mensaje', id: 'm1', por: ANA, a: { proyecto: true }, texto: 'Escala' },
       { tipo: 'mensaje', id: 'm2', por: COORD, a: { hilo: 'a' }, texto: 'Hazlo con pruebas' }, { tipo: 'mensaje', id: 'm3', por: COORD, a: { hilo: 'zeta' }, texto: '?' }]))!
     expect(e.mensajes.map((m) => m.id)).toEqual(['m1', 'm2']); expect(e.mensajes[1]).toMatchObject({ a: { hilo: 'a' }, ts: 1003 })
     expect(e.ignorados).toBe(1)
   })
   it('un mensaje vacío o con un id repetido no entra', () => {
-    const e = reducir(leidos([nace, { tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { proyecto: true }, texto: '  ' },
-      { tipo: 'mensaje', id: 'm2', por: OPERADOR, a: { proyecto: true }, texto: 'hola' }, { tipo: 'mensaje', id: 'm2', por: OPERADOR, a: { proyecto: true }, texto: 'otra vez' }]))!
+    const e = reducir(leidos([nace, { tipo: 'mensaje', id: 'm1', por: ANA, a: { proyecto: true }, texto: '  ' },
+      { tipo: 'mensaje', id: 'm2', por: ANA, a: { proyecto: true }, texto: 'hola' }, { tipo: 'mensaje', id: 'm2', por: ANA, a: { proyecto: true }, texto: 'otra vez' }]))!
     expect(e.mensajes.map((m) => m.texto)).toEqual(['hola']); expect(e.ignorados).toBe(2)
   })
 })
@@ -147,8 +147,8 @@ describe('las decisiones', () => {
     expect(d).toMatchObject({ estado: 'abierta', recomendada: 1, bloquea: false, ts: 1001 })
   })
   it('se eligen una vez: una segunda respuesta no cambia lo elegido', () => {
-    const e = reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', elegida: 0, quien: OPERADOR }, { tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }]))!
-    expect(e.decisiones.d1).toMatchObject({ estado: 'elegida', elegida: 0, quien: OPERADOR, cuando: 1002 }); expect(e.ignorados).toBe(1)
+    const e = reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', elegida: 0, quien: ANA }, { tipo: 'decidido', decision: 'd1', elegida: 1, quien: ANA }]))!
+    expect(e.decisiones.d1).toMatchObject({ estado: 'elegida', elegida: 0, quien: ANA, cuando: 1002 }); expect(e.ignorados).toBe(1)
   })
   it('cada opción guarda lo que hace al elegirla, y solo lo que se puede cumplir', () => {
     const conEfectos: EventoProyecto = { tipo: 'decision', id: 'd9', pregunta: '¿Arranco «a»?', recomendada: 0, por: COORD, opciones: [
@@ -157,7 +157,7 @@ describe('las decisiones', () => {
         { tipo: 'hilo-estado', hilo: 'a', estado: 'hecho' } as never, { tipo: 'hilo', id: 'x' } as never, { tipo: 'nota', tema: 'plan', texto: 'Sin «a»' }, { tipo: 'nota', tema: ' ', texto: 'x' },
         { tipo: 'ajuste', cambios: { cupo: 1 } }, { tipo: 'ajuste', cambios: [] } as never, null as never] },
     ] }
-    const e = reducir(leidos([nace, { tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'a', por: OPERADOR }, conEfectos]))!
+    const e = reducir(leidos([nace, { tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'a', por: ANA }, conEfectos]))!
     expect(e.decisiones.d9.opciones[0]).toEqual({ etiqueta: 'Sí', consecuencia: 'Arranca' })
     expect(e.decisiones.d9.opciones[1].efectos).toEqual([{ tipo: 'hilo-estado', hilo: 'a', estado: 'parado', motivo: 'dijiste que no' }, { tipo: 'nota', tema: 'plan', texto: 'Sin «a»' }, { tipo: 'ajuste', cambios: { cupo: 1 } }])
   })
@@ -165,7 +165,7 @@ describe('las decisiones', () => {
     expect(reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', quien: COORD }]))!.decisiones.d1.estado).toBe('retirada')
   })
   it('una opción que no existe no se elige', () => {
-    const e = reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', elegida: 4, quien: OPERADOR }]))!
+    const e = reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', elegida: 4, quien: ANA }]))!
     expect(e.decisiones.d1.estado).toBe('abierta'); expect(e.ignorados).toBe(1)
   })
   it('hacen falta de 2 a 4 opciones y una recomendada que exista', () => {
@@ -178,19 +178,19 @@ describe('las decisiones', () => {
 
 describe('la memoria del proyecto', () => {
   it('una nota por tema; escribir otra vez el tema sube la versión y cuenta quién', () => {
-    const e = reducir(leidos([nace, { tipo: 'nota', tema: 'disco', texto: 'Casi lleno', autor: OPERADOR }, { tipo: 'nota', tema: 'disco', texto: '2,5 GB libres', autor: { tipo: 'hilo', id: 'a' } }]))!
+    const e = reducir(leidos([nace, { tipo: 'nota', tema: 'disco', texto: 'Casi lleno', autor: ANA }, { tipo: 'nota', tema: 'disco', texto: '2,5 GB libres', autor: { tipo: 'hilo', id: 'a' } }]))!
     expect(e.memoria.disco).toEqual({ tema: 'disco', texto: '2,5 GB libres', version: 2, autor: { tipo: 'hilo', id: 'a' }, ts: 1002 })
   })
   it('una nota vacía borra el tema de la memoria (queda en el registro)', () => {
-    const e = reducir(leidos([nace, { tipo: 'nota', tema: 'disco', texto: 'x', autor: OPERADOR }, { tipo: 'nota', tema: 'disco', texto: '', autor: OPERADOR }]))!
+    const e = reducir(leidos([nace, { tipo: 'nota', tema: 'disco', texto: 'x', autor: ANA }, { tipo: 'nota', tema: 'disco', texto: '', autor: ANA }]))!
     expect(e.memoria).toEqual({})
   })
 })
 
 describe('ajustes del proyecto', () => {
   it('cambian lo que dicen y nada más; lo imposible no se aplica', () => {
-    const e = reducir(leidos([nace, { tipo: 'ajuste', cambios: { cupo: 5, autonomia: 'manos-libres', reglas: ['Pregunta antes de borrar'] }, por: OPERADOR },
-      { tipo: 'ajuste', cambios: { cupo: 99 }, por: OPERADOR }, { tipo: 'ajuste', cambios: { estado: 'volando' as 'activo' }, por: OPERADOR }]))!
+    const e = reducir(leidos([nace, { tipo: 'ajuste', cambios: { cupo: 5, autonomia: 'manos-libres', reglas: ['Pregunta antes de borrar'] }, por: ANA },
+      { tipo: 'ajuste', cambios: { cupo: 99 }, por: ANA }, { tipo: 'ajuste', cambios: { estado: 'volando' as 'activo' }, por: ANA }]))!
     expect(e.proyecto).toMatchObject({ cupo: 5, autonomia: 'manos-libres', reglas: ['Pregunta antes de borrar'], estado: 'activo' })
     expect(e.ignorados).toBe(2)
   })
@@ -199,7 +199,7 @@ describe('ajustes del proyecto', () => {
 describe('reproducir da lo mismo', () => {
   const todo = leidos([nace, hilo('a'), hilo('b', { dependeDe: ['a'] }), { tipo: 'hilo-estado', hilo: 'a', estado: 'trabajando' },
     { tipo: 'checklist', hilo: 'a', pasos: [{ texto: 'Leer', estado: 'en-curso' }] }, { tipo: 'nota', tema: 't', texto: 'x', autor: COORD },
-    { tipo: 'mensaje', id: 'm', por: OPERADOR, a: { proyecto: true }, texto: 'hola' }, { tipo: 'raro-del-futuro' } as unknown as EventoProyecto])
+    { tipo: 'mensaje', id: 'm', por: ANA, a: { proyecto: true }, texto: 'hola' }, { tipo: 'raro-del-futuro' } as unknown as EventoProyecto])
   it('aplicar uno a uno da lo mismo que reducir de golpe', () => {
     let e = reducir(todo.slice(0, 1))!
     for (const ev of todo.slice(1)) e = aplicar(e, ev)

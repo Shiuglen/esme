@@ -1,4 +1,4 @@
-// La barra de la casa (visión «Esme entera», 13-nov: https://example.invalid/doc). Cada fila es una
+// La barra de la casa (visión «Esme entera»). Cada fila es una
 // tarea en su profundidad más corta, «la línea»; la barra las ordena por lo que piden de ti y no por fecha: primero lo que
 // te necesita (un permiso o un fallo), luego lo que trabaja, luego lo que espera tu revisión, y lo demás por días. Cada
 // fila sabe con qué IA trabaja (su proveedor, nunca el programa) y cómo acabó su prueba. Puro.

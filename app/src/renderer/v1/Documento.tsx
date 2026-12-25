@@ -1,4 +1,4 @@
-// Una conversación abierta en Oficio (P0-1, esquema https://example.invalid/doc: «Pides»,
+// Una conversación abierta en Oficio (P0-1: «Pides»,
 // «Trabaja», «Te lo da»). Es una tarea del Taller leída como conversación (v1/leer-documento.ts): lo que pides como
 // mensaje tuyo, lo que contesta como texto de lectura, sus pasos plegados, lo que aprendió con su Deshacer y, al final,
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería

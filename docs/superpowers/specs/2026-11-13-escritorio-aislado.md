@@ -10,7 +10,7 @@ cada paso deja un rastro comprobable**, con un recibo que juzga una IA de **otra
 
 ## Accesibilidad primero, píxeles de reserva: la decisión con datos
 agent-desktop (Vercel Labs, Apache-2.0) lee el árbol de accesibilidad (AT-SPI en Linux) y actúa por referencias, con
-servidor MCP. Leído en `/home/user/vercel-labs/agent-desktop`: es Rust (edición 2024, rust 1.89) con binarios por npm;
+servidor MCP. Analizado en `vercel-labs/agent-desktop`: es Rust (edición 2024, rust 1.89) con binarios por npm;
 en Linux necesita el bus de AT-SPI (`at-spi-bus-launcher`, que aquí no está) y su propia guía dice «Sandboxes are not
 available on Linux yet». Por eso: **los píxeles son la base** (valen con cualquier modelo con visión y se prueban
 aquí), y de agent-desktop se **copia el patrón** (refs por elemento, su lista de combinaciones bloqueadas, el estado

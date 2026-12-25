@@ -1,5 +1,5 @@
-// El modelo de una conversación, junto a su caja (operador, 12-nov: «que la gente elija y que puedan cambiar los modelos de
-// los hilos»). «Automático» es la escalera (main/taller/escalera.ts): donde el resultado se puede comprobar, empieza por
+// El modelo de una conversación, junto a su caja: que la persona elija y pueda cambiar los modelos de
+// los hilos. «Automático» es la escalera (main/taller/escalera.ts): donde el resultado se puede comprobar, empieza por
 // el modelo ligero y sube si la comprobación falla. Elegir un modelo fija la conversación en él: lo que eliges tú, manda.
 // Se cambia en cualquier turno y vale desde el siguiente. Los nombres son los que da tu proveedor, nunca un programa.
 import { ChevronDown } from 'lucide-react'

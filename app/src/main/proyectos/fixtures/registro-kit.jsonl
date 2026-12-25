@@ -1,8 +1,8 @@
-{"n":0,"epoca":1,"de":"pc-operador","ts":1000,"ant":"0000000000000000000000000000000000000000000000000000000000000000","tipo":"dueno","sesion":"p-kit","origen":"esme-proyectos"}
-{"n":1,"epoca":1,"de":"pc-operador","ts":1001,"ant":"0caba7e75a4df1e2f839d4612e1118d3b8ea35d0aa7217b4d24fcf12f65969bf","tipo":"proyecto","id":"p-kit","nombre":"Ñandú y acentos","objetivo":"Que el registro sea el del kit","por":{"tipo":"persona","nombre":"operador"}}
-{"n":2,"epoca":1,"de":"pc-operador","ts":1002,"ant":"a80d682d6488e535017bb28c1c1fa8624ece7802f9d994393af7e277410f67fb","tipo":"hilo","id":"a","titulo":"Hacer «a»","encargo":"Haz a — con emoji 🐍","zonas":["app/src/**"],"por":{"tipo":"coordinadora"}}
-{"n":3,"epoca":1,"de":"pc-operador","ts":1003,"ant":"06cd54d59b0c581c8f7f66c0ace45d1bc345d2a173fb6e288f1dec7bf5e041e6","tipo":"hilo-estado","hilo":"a","estado":"trabajando"}
-{"n":4,"epoca":1,"de":"pc-operador","ts":1004,"ant":"8c1066f6e10e8baf7175cb4bad3331e59ff1847851a93c358426fc26dcc3c3bb","tipo":"nota","tema":"estilo","texto":"Nombres en español","autor":{"tipo":"hilo","id":"a"}}
-{"n":5,"epoca":1,"de":"pc-operador","ts":1005,"ant":"a1f73c9c1c704fe793de3edbe4f8968135d30460deb1bdc725359e3afa372215","tipo":"traspaso","a":"servidor-remoto","motivo":"mudarse"}
-{"n":6,"epoca":2,"de":"servidor-remoto","ts":1006,"ant":"d8e208c2f6af7cf5f38b44964cf9e6d0a943ff356e88a295d61c4bad35115e70","tipo":"dueno"}
-{"n":7,"epoca":2,"de":"servidor-remoto","ts":1007,"ant":"851aca59ef683d46632526e20174f5df100cf705c3f363c17882f258ba749273","tipo":"hilo-estado","hilo":"a","estado":"hecho"}
+{"n":0,"epoca":1,"de":"pc-equipo","ts":1000,"ant":"0000000000000000000000000000000000000000000000000000000000000000","tipo":"dueno","sesion":"p-kit","origen":"esme-proyectos"}
+{"n":1,"epoca":1,"de":"pc-equipo","ts":1001,"ant":"4dad66219c97e2f3d2fcd71a63f76ebda20c013b53024a6cac91906093c61d19","tipo":"proyecto","id":"p-kit","nombre":"Ñandú y acentos","objetivo":"Que el registro sea el del kit","por":{"tipo":"persona","nombre":"ana"}}
+{"n":2,"epoca":1,"de":"pc-equipo","ts":1002,"ant":"734e1d96c1527cc7b055b84ada752594ca0bddc3eeb16d51661121f07518f722","tipo":"hilo","id":"a","titulo":"Hacer «a»","encargo":"Haz a — con emoji 🐍","zonas":["app/src/**"],"por":{"tipo":"coordinadora"}}
+{"n":3,"epoca":1,"de":"pc-equipo","ts":1003,"ant":"c451cb339438e75ec2b0ae97f64173507e105833412953fa3b9396b4c1dfa7d2","tipo":"hilo-estado","hilo":"a","estado":"trabajando"}
+{"n":4,"epoca":1,"de":"pc-equipo","ts":1004,"ant":"a5c7d43f9081ace605170346d1f67ade20fa0249e97858f28d56e875bbfdbe4b","tipo":"nota","tema":"estilo","texto":"Nombres en español","autor":{"tipo":"hilo","id":"a"}}
+{"n":5,"epoca":1,"de":"pc-equipo","ts":1005,"ant":"54aef5bffc7cfcef2bf895eb2403a628bbb06f6ef40440bc78a8dc2b220b026c","tipo":"traspaso","a":"servidor-equipo","motivo":"mudarse"}
+{"n":6,"epoca":2,"de":"servidor-equipo","ts":1006,"ant":"8b749e2dfa3b5343469c4b52b298285aa44306cb49fb44cceda82cf6bec4149a","tipo":"dueno"}
+{"n":7,"epoca":2,"de":"servidor-equipo","ts":1007,"ant":"ae8b14e45dddb84716e4355d5421f0073664b8f56b075d2aa18b257e7fb3b84f","tipo":"hilo-estado","hilo":"a","estado":"hecho"}

@@ -48,7 +48,7 @@ def remember_event(home: Home, text: str, kind: str = "note", source: str = "mcp
     """Guarda un recuerdo: (su id, si es nuevo). Un id que empieza por «rechazado:» es el motivo de no guardarlo.
 
     «Nuevo» es falso si ya estaba (con otras mayúsculas o espacios) o si lo olvidaste: así quien lo pidió sabe si
-    olvidarlo después borraría algo que ya era tuyo («Aprendí: …» con Deshacer, V1.md paso 5)."""
+    olvidarlo después borraría algo que ya era tuyo («Aprendí: …» con Deshacer, v1)."""
     r = recuerda(home, text, kind, source, trust)
     return r["id"], r["nuevo"]
 

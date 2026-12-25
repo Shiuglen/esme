@@ -25,12 +25,17 @@ Uso:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-USO = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/usuario/.config/daimon-app/uso.jsonl")
-CATALOGO = Path(sys.argv[2] if len(sys.argv) > 2 else "/home/usuario/.config/daimon-app/catalogo-modelsdev.json")
+CONFIG_DIR = Path(
+    os.environ.get("ESME_APP_DATA")
+    or (Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "daimon-app")
+)
+USO = Path(sys.argv[1]) if len(sys.argv) > 1 else CONFIG_DIR / "uso.jsonl"
+CATALOGO = Path(sys.argv[2]) if len(sys.argv) > 2 else CONFIG_DIR / "catalogo-modelsdev.json"
 
 
 def n(x: object) -> float:

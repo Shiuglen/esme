@@ -45,8 +45,8 @@ describe('el cliente de la mente en la ventana', () => {
   it('un fallo llega como BrainError, con su mensaje', async () => {
     puente.error = 'rechazado: contenido excluido'
     const b = new BrainClient()
-    await expect(b.remember('ProyectoPrivado')).rejects.toThrow(BrainError)
-    await expect(b.remember('ProyectoPrivado')).rejects.toThrow('rechazado')
+    await expect(b.remember('ProjectOmega')).rejects.toThrow(BrainError)
+    await expect(b.remember('ProjectOmega')).rejects.toThrow('rechazado')
     puente.error = null
   })
 })

@@ -1,8 +1,7 @@
 # La copia que ya existe se adopte (2026-10-23)
 
-> Taller `taller-01`, turno 39. Fila 20 del acta del 21-oct: *«Hay worktree por tarea, pero no se
-> sabe quién lo tiene ni se evita el choque»* (práctica de Deska 1.32: `worktreeInUse`,
-> `worktreeUsedByAnotherTask`). Ya no hace falta un registro de dueños aparte: la rama
+> Problema resuelto: *«Hay worktree por tarea, pero no se sabe quién lo tiene ni se evita el choque»*.
+> Ya no hace falta un registro de dueños aparte: la rama
 > `esme/<tarea-id>` **es** el dueño, y ahora se respeta.
 
 ## Qué se rompía

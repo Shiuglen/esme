@@ -107,7 +107,7 @@ describe('clasificar un cerebro como lo ve osx-sign', () => {
 // Qué firma lleva cada compilación según los secretos que haya (scripts/empaquetar.mjs).
 describe('empaquetar: la firma se enciende sola con sus secretos y sin ellos no rompe', () => {
   const AZURE = { AZURE_TENANT_ID: 't-1', AZURE_CLIENT_ID: 'c-1', AZURE_CLIENT_SECRET: 'SECRETO-AZURE', FIRMA_AZURE_ENDPOINT: 'https://weu.codesigning.azure.net',
-    FIRMA_AZURE_CUENTA: 'esme-firma', FIRMA_AZURE_PERFIL: 'esme-publico', FIRMA_WIN_EDITOR: 'CN=Operador Prueba, O=Operador Prueba, C=ES' }
+    FIRMA_AZURE_CUENTA: 'esme-firma', FIRMA_AZURE_PERFIL: 'esme-publico', FIRMA_WIN_EDITOR: 'CN=Esme Prueba, O=Esme Prueba, C=ES' }
   const PFX = { WIN_CSC_LINK: 'BASE64-PFX', WIN_CSC_KEY_PASSWORD: 'SECRETO-PFX' }
   const MAC = { MAC_CSC_LINK: 'BASE64-P12', MAC_CSC_KEY_PASSWORD: 'SECRETO-P12' }
   const APPLE = { APPLE_API_KEY_P8: '-----BEGIN PRIVATE KEY-----\nSECRETO-P8\n-----END PRIVATE KEY-----', APPLE_API_KEY_ID: 'ABC123', APPLE_API_ISSUER: 'emisor-1' }
@@ -133,7 +133,7 @@ describe('empaquetar: la firma se enciende sola con sus secretos y sin ellos no 
     const f = firmaDe({ ...base, ...TODOS }, 'win-x64')
     expect(f.modo).toBe('Azure Artifact Signing')
     expect(f.args).toEqual(['-c.win.azureSignOptions.endpoint=https://weu.codesigning.azure.net', '-c.win.azureSignOptions.codeSigningAccountName=esme-firma',
-      '-c.win.azureSignOptions.certificateProfileName=esme-publico', '-c.win.azureSignOptions.publisherName=CN=Operador Prueba, O=Operador Prueba, C=ES', '-c.win.forceCodeSigning=true'])
+      '-c.win.azureSignOptions.certificateProfileName=esme-publico', '-c.win.azureSignOptions.publisherName=CN=Esme Prueba, O=Esme Prueba, C=ES', '-c.win.forceCodeSigning=true'])
     expect(f.env).toEqual({ ...base, AZURE_TENANT_ID: 't-1', AZURE_CLIENT_ID: 'c-1', AZURE_CLIENT_SECRET: 'SECRETO-AZURE' })
   })
 
@@ -201,7 +201,7 @@ describe('empaquetar: la firma se enciende sola con sus secretos y sin ellos no 
           const { extends: _e, ...extra } = pedido
           const c = await getConfig(APP, join(APP, fichero), extra) as Record<string, any>   // eslint-disable-line @typescript-eslint/no-explicit-any
           await expect(validateConfiguration(c as never, { isEnabled: false, add() {} } as never)).resolves.toBeUndefined()
-          if (f.modo === 'Azure Artifact Signing') expect(c.win.azureSignOptions.publisherName).toBe('CN=Operador Prueba, O=Operador Prueba, C=ES')
+          if (f.modo === 'Azure Artifact Signing') expect(c.win.azureSignOptions.publisherName).toBe('CN=Esme Prueba, O=Esme Prueba, C=ES')
           if (f.modo === 'ad hoc') expect(c.mac).toMatchObject({ identity: '-', timestamp: 'none', hardenedRuntime: true })
           if (f.modo !== 'sin firma' && f.modo !== 'ad hoc') expect(c[sistema.startsWith('win') ? 'win' : 'mac'].forceCodeSigning).toBe(true)
         }

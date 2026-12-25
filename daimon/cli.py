@@ -183,7 +183,7 @@ def asegura_lente(home_path: Path) -> None:
         raise SystemExit(SIN_LENTE) from None
 
 
-# La configuración con la que `daimon init` crea una mente nueva (y la que tiene la mente de desarrollo de operador). Una
+# La configuración con la que `daimon init` crea una mente nueva (y la que usa el entorno de desarrollo). Una
 # mente nueva de la app no pasa por aquí: su cerebro arranca con `serve` y, sin config.json, usa los valores de `Home`
 # (sin los prefijos de la lente). El banco de LongMemEval mide las dos (`scripts/banco_longmemeval.py --config`).
 CONFIG_INIT = {

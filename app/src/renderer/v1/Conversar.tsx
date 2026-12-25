@@ -1,4 +1,4 @@
-// La puerta de Esme (P0-1, operador 9-nov; salto de estructura 13-nov): Inicio es la orden y la partitura. La orden: la caja,
+// La puerta de Esme: Inicio es la orden y la partitura. La orden: la caja,
 // con la IA, la carpeta y el esfuerzo junto a ella, y debajo el plan que se dibuja mientras escribes (quién, cuánto tarda
 // y cuesta, cómo se comprueba). Lo que pides empieza una conversación (una tarea del Taller) que se abre ahí mismo; con
 // «Máximo», varias IAs a la vez, y la partitura enseña cómo compiten. La partitura (casa/Partitura.tsx): tus encargos en

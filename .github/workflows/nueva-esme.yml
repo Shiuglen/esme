@@ -1,16 +1,17 @@
 name: nueva-esme
 
-# Puerta verificable de Esme v3/v4 (`nueva/harness` + `nueva/esme`).
-# Corre en cada PR o push que toque `nueva/**` y también por disparo manual (`workflow_dispatch`).
+# Puerta verificable de Esme v3/v4 (`nueva/nucleo-rust` + `nueva/harness` + `nueva/esme`).
+# Corre en cada PR o push a `main` que toque `nueva/**` y también por disparo manual (`workflow_dispatch`).
 on:
   pull_request:
+    branches: [main]
     paths:
       - "nueva/harness/**"
       - "nueva/esme/**"
       - "nueva/nucleo-rust/**"
       - ".github/workflows/nueva-esme.yml"
   push:
-    branches: [prueba0-fase1]
+    branches: [main]
     paths:
       - "nueva/harness/**"
       - "nueva/esme/**"
@@ -29,11 +30,15 @@ jobs:
   harness:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: nueva/harness
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -95,11 +100,15 @@ jobs:
   estudio-web:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: nueva/esme
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -112,5 +121,5 @@ jobs:
           fi
       - name: compilación de producción (tsc + vite build)
         run: npm run build
-      - name: pruebas unitarias de interfaz (vitest)
-        run: npx vitest run src/v3/__tests__/
+      - name: pruebas unitarias de interfaz (vitest v3 + v4)
+        run: npx vitest run --testTimeout=25000 src/v3/__tests__/ src/v4/__tests__/

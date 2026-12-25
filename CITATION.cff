@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use Esme or its benchmarks in your research or projects, please cite it using the metadata below."
+title: "Esme"
+abstract: "Local-first AI platform combining a persistent MCP cognitive memory engine, Esme Studio (v3-v5.1), a sandboxed Core Agent Harness, a zero-dependency pure-std Rust core, a native Tauri v2 shell, an Electron multi-agent workspace, an Expo mobile companion with E2EE LAN bridge, and an optional self-hosted Faro server."
+type: software
+authors:
+  - name: "Shiuglen"
+    website: "https://github.com/Shiuglen"
+repository-code: "https://github.com/Shiuglen/esme"
+url: "https://github.com/Shiuglen/esme"
+license: MIT
+version: "5.1.0"
+date-released: "2026-12-25"
+keywords:
+  - local-first
+  - ai-agents
+  - mcp
+  - model-context-protocol
+  - persistent-memory
+  - cognitive-memory
+  - rust
+  - tauri
+  - electron
+  - react-native
+  - python
+  - onnx
+  - privacy

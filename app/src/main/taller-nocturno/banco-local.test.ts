@@ -6,7 +6,7 @@ import { bancoLocal, type DepsBancoLocal } from './banco-local'
 const tarea = (id: string, lenguaje: 'ts' | 'py', grupo: 'vista' | 'apartada'): TareaBanco => ({ id, commit: 'c'.repeat(40), fecha: '2026-11-13', titulo: id, encargo: id,
   tipo: 'arreglar', lenguaje, grupo, pruebas: ['app/src/x.test.ts'], f2p: ['x'], total: 1, sesion: null, tamano: { lineas: 1, ficheros: 1 } })
 const TAREAS = [tarea('t1', 'ts', 'vista'), tarea('t2', 'ts', 'apartada'), tarea('p1', 'py', 'vista'), tarea('p2', 'py', 'apartada')]
-const R = '/home/yo/Daimon'
+const R = '/home/usuario/esme'
 
 function deps(hay: string[], conCommit: string[] = [R], plataforma: NodeJS.Platform = 'linux'): DepsBancoLocal {
   return { existe: (r) => hay.includes(r), tieneCommit: async (repo) => conCommit.includes(repo), plataforma }

@@ -1,7 +1,7 @@
 // El relevo por contexto: seguir la tarea en una conversación nueva, con una nota, en vez de releer la vieja entera.
 //
 // Lo caro de una tarea larga no es que el modelo piense: es arrastrar la conversación. Cada llamada la relee entera
-// (en el PC de operador, el 68,5 % del peso: docs/resultados/2026-11-12-gasto-sesiones.md), y al volver a una tarea cuya
+// (en las mediciones locales, el 68,5 % del peso: docs/resultados/2026-11-12-gasto-sesiones.md), y al volver a una tarea cuya
 // caché ya caducó, la primera llamada la paga otra vez a precio de escribirla: allí, el 11,5 % del peso se fue en esa
 // única llamada de «retomar» (docs/resultados/2026-11-12-relevo-contexto.md).
 //

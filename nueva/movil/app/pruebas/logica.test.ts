@@ -1,7 +1,7 @@
 import muestra from "../src/datos/muestra.json";
 import { clienteDeMuestra } from "../src/datos/demo";
 import { aprobacionesPendientes, Mando, tareasConRecibo, tareasVivas } from "../src/logica/mando";
-import { dinero, describirAprobacion, fraseDeHerramienta, hace } from "../src/logica/palabras";
+import { decisionesPendientes, describirAprobacion, dinero, fraseDeHerramienta, fraseDelSello, ficheros, hace, leerParche, nombreCarpeta, nombresDeCarpetas, pasosOcultos, respuestasEsperadas, tareasTrabajando, textoDeAplicar } from "../src/logica/palabras";
 import { desdeResumen, plegar, plegarTodos } from "../src/logica/plegar";
 import type { EventoMovil } from "../src/datos/cliente";
 
@@ -12,7 +12,7 @@ describe("palabras de calle", () => {
   it("frases de pasos", () => {
     expect(fraseDeHerramienta("leer", { ruta: "src/a/LEEME.md" }).titulo).toBe("Lee LEEME.md");
     expect(fraseDeHerramienta("escribir", { path: "x/NOTA.md" })).toMatchObject({ clase: "escribe", titulo: "Escribe NOTA.md" });
-    expect(fraseDeHerramienta("ejecutar", { command: "ls" })).toMatchObject({ clase: "ejecuta", detalle: "ls" });
+    expect(fraseDeHerramienta("ejecutar", { command: "ls" })).toMatchObject({ clase: "ejecuta", titulo: "Ejecuta una orden", detalle: "ls" });
     expect(fraseDeHerramienta("rara", {}).clase).toBe("otra");
   });
   it("una aprobación dice qué pide y qué pasa si dices que sí", () => {
@@ -102,5 +102,99 @@ describe("el almacén con el ordenador de muestra", () => {
     await m.aplicar(id);
     expect(m.leer().tareas[id]).toMatchObject({ estado: "aplicada", copiaPendiente: false });
     await m.soltar();
+  });
+});
+
+describe("concordancias con 0, 1 y 2", () => {
+  const listo = (t: string) => {
+    expect(t).not.toMatch(/\b1 (ficheros|tareas|pasos|respuestas|resultados|comprobaciones|veces)\b/);
+    expect(t).not.toMatch(/\b(0|[2-9]) (fichero|tarea|paso|respuesta|resultado|comprobación|vez)\b/);
+    expect(t).not.toMatch(/\blas 1\b/);
+  };
+  it.each([0, 1, 2])("con %i", (n) => {
+    const pasan = Array.from({ length: n }, () => ({ paso: true }));
+    const fallan = Array.from({ length: n }, () => ({ paso: false }));
+    const textos = [
+      ficheros(n), tareasTrabajando(n), respuestasEsperadas(n), pasosOcultos(n), decisionesPendientes(n),
+      textoDeAplicar("comprobado", n), textoDeAplicar("no-paso", n), textoDeAplicar("sin-comprobar", n),
+      fraseDelSello("comprobado", pasan), fraseDelSello("no-paso", fallan), fraseDelSello("sin-comprobar", []),
+      fraseDelSello("no-paso", [...pasan, ...fallan]),
+    ];
+    for (const t of textos) listo(t);
+    const aplicar = textoDeAplicar("comprobado", n);
+    if (n === 1) expect(aplicar).toMatch(/pasará /); else expect(aplicar).not.toMatch(/pasará /);
+    if (n >= 2) expect(aplicar).toMatch(/pasarán /);
+  });
+  it("las frases exactas", () => {
+    expect(textoDeAplicar("comprobado", 1)).toBe("Esto pasó la comprobación. El fichero pasará a tu carpeta real, en tu ordenador.");
+    expect(textoDeAplicar("no-paso", 2)).toBe("Ojo: la comprobación no pasó. Los 2 ficheros pasarán a tu carpeta real, en tu ordenador.");
+    expect(textoDeAplicar("sin-comprobar", 0)).toMatch(/ningún fichero/);
+    expect(ficheros(1)).toBe("1 fichero");
+    expect(ficheros(2)).toBe("2 ficheros");
+    expect(tareasTrabajando(1)).toBe("1 tarea trabajando en tu ordenador");
+    expect(tareasTrabajando(2)).toBe("2 tareas trabajando en tu ordenador");
+    expect(fraseDelSello("comprobado", [{ paso: true }])).toBe("Una orden de tu proyecto lo comprobó y pasó.");
+    expect(fraseDelSello("comprobado", [{ paso: true }, { paso: true }])).toMatch(/2 comprobaciones.*pasaron todas/);
+    expect(fraseDelSello("no-paso", [{ paso: false }])).toBe("Una orden de tu proyecto lo comprobó y no pasó.");
+    expect(fraseDelSello("no-paso", [{ paso: true }, { paso: false }])).toMatch(/2 comprobaciones.*1 falló/);
+  });
+});
+
+describe("lo que se ve de un paso", () => {
+  it("el título es llano y la orden solo va en el detalle", () => {
+    const t = tarea("en-marcha");
+    const paso = t.pasos.find((p) => p.clase === "ejecuta")!;
+    expect(paso.titulo).toBe("Ejecuta una orden");
+    expect(paso.detalle).toMatch(/sleep 30/);
+    for (const x of ["comprobada", "esperando", "en-marcha"]) for (const p of tarea(x).pasos) expect(p.titulo).not.toMatch(/sleep|echo|Usa una herramienta \(/);
+  });
+  it("lo que contesta la herramienta (en inglés) no está en el título ni en el detalle: va aparte", () => {
+    const t = tarea("comprobada");
+    const p = t.pasos.find((x) => x.clase === "escribe")!;
+    expect(p.salida).toMatch(/Successfully/);
+    for (const x of t.pasos) { expect(x.titulo).not.toMatch(/Successfully|wrote/); expect(x.detalle ?? "").not.toMatch(/Successfully|wrote/); }
+  });
+  it("una herramienta rara no enseña su nombre interno en el título", () => {
+    const f = fraseDeHerramienta("mcp__x__borrar_todo", { ruta: "a" });
+    expect(f.titulo).not.toMatch(/mcp|x__/);
+    expect(f.detalle).toMatch(/mcp__x__borrar_todo/);
+  });
+  it("la voz es una sola: nada en primera persona en los títulos de los pasos", () => {
+    for (const x of ["comprobada", "esperando", "en-marcha"]) for (const p of tarea(x).pasos.filter((q) => q.clase !== "dice")) expect(p.titulo).not.toMatch(/\b(Voy|Estoy|Escribí|Leí)\b|se pone con ello/);
+  });
+});
+
+describe("carpetas y cambios en llano", () => {
+  it("solo el nombre de la carpeta, y se distinguen las repetidas", () => {
+    expect(nombreCarpeta("/home/ana/proyectos/mi-web")).toBe("mi-web");
+    expect(nombreCarpeta("C:\\Users\\ana\\web")).toBe("web");
+    expect(nombresDeCarpetas(["/a/web", "/b/web", "/a/notas"])).toEqual(["a/web", "b/web", "notas"]);
+  });
+  it("un parche se lee como antes y después", () => {
+    const c = leerParche("diff --git a/x.md b/x.md\nindex 1..2 100644\n--- a/x.md\n+++ b/x.md\n@@ -1,2 +1,2 @@\n uno\n-dos\n--- tres\n+dos y medio\n");
+    expect(c).toEqual([{ ruta: "x.md", nuevo: false, borrado: false, quitadas: ["dos", "-- tres"], añadidas: ["dos y medio"] }]);
+    const n = leerParche("diff --git a/N.md b/N.md\nnew file mode 100644\nindex 0..8 \n--- /dev/null\n+++ b/N.md\n@@ -0,0 +1 @@\n+hola\n");
+    expect(n[0]).toMatchObject({ nuevo: true, añadidas: ["hola"], quitadas: [] });
+  });
+});
+
+describe("la muestra es variada y coherente", () => {
+  it("cada recibo habla de su propio fichero", async () => {
+    const c = clienteDeMuestra();
+    const l = await c.lista();
+    const finales = new Set<string>();
+    for (const r of l.sesiones.filter((x) => x.copiaPendiente && x.estado !== "en-marcha")) {
+      const d = await c.diferencia(r.id);
+      finales.add(d.archivos[0]!.ruta);
+    }
+    expect(finales.size).toBe(3);
+  });
+});
+
+describe("el reloj", () => {
+  it("la pantalla principal no tiene un temporizador propio que la redibuje entera", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fuente = require("node:fs").readFileSync(require("node:path").join(process.cwd(), "src", "Aplicacion.tsx"), "utf8") as string;
+    expect(fuente).not.toMatch(/setInterval|setAhora/);
   });
 });

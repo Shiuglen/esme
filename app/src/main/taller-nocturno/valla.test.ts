@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ordenPermitida } from './valla'
 
-const PY = '/home/operador/Daimon/.venv/bin/python'
+const PY = '/home/usuario/esme/.venv/bin/python'
 const vale = (orden: string) => ordenPermitida(orden, { programas: [PY] })
 
 describe('la valla de noche', () => {

@@ -2033,7 +2033,7 @@ describe('el consejo de modelos (misma pregunta a varios)', () => {
     expect(despues.ok && despues.posturas.map((p) => p.motor)).toEqual(['a', 'b', 'c'])
   })
 
-  // 8-nov (decidido con operador): la síntesis la hace tu suscripción de Claude; antes pedía una clave de API aunque la tuvieras.
+  // La síntesis la hace tu suscripción de Claude; antes pedía una clave de API aunque la tuvieras.
   it('la síntesis la hace el motor de tu suscripción, como una tarea más del consejo', async () => {
     const cc: MotorElegido = { id: 'claude-code', nombre: 'Claude Code', comando: 'claude', args: [] }
     const t0 = crear(sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'COINCIDEN: Postgres\nSÍNTESIS: usa Postgres' }); return 'end_turn' }).abrir,
@@ -2779,7 +2779,7 @@ describe('Taller: la escalera de modelos', () => {
     expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))).toMatchObject({ 'agente:falso|haiku': { pasa: 0, falla: 1 }, 'agente:falso|sonnet': { pasa: 1, falla: 0 } })
   })
 
-  // Medido el 12-nov en el PC de operador: retomar con Sonnet la conversación de Haiku escribió en caché sus 101.021 fichas
+  // Medido en sesiones reales: retomar con Sonnet la conversación de Haiku escribió en caché sus 101.021 fichas
   // enteras (0,43 $ por contestar una línea). La caché es de cada modelo: subir es siempre empezar en frío.
   it('si la conversación ya pesa, el de arriba sigue en una nueva con una nota: la caché del de abajo no le sirve', async () => {
     const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 120_000)

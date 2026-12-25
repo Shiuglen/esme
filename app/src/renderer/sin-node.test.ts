@@ -1,6 +1,6 @@
 // LA VENTANA NO IMPORTA NODE: lo que carga la ventana (y el laboratorio, y el lanzador) no puede llegar, ni de lejos, a un
 // módulo de Node (node:fs, node:path, electron…). En el build empaquetado el import queda sin resolver y la app arranca,
-// pero en desarrollo (electron-vite dev, la app con la que trabaja operador, y el laboratorio) Vite lo corta y la ventana se
+// pero en desarrollo (electron-vite dev y el laboratorio) Vite lo corta y la ventana se
 // queda en blanco. Pasó el 13-nov: bridge.ts importaba un valor de main/taller/curva-coste.ts, y de ahí la cadena
 // llegaba a router/niveles.ts, que lee ficheros. Esta prueba recorre lo que importa cada entrada (sin `import type`, que
 // desaparece al compilar) y nombra la cadena entera si llega a Node.

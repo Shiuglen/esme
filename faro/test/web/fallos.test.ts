@@ -206,7 +206,7 @@ function conVersiones(env: Record<string, string> = {}) {
   const llaves = llaveDeVersiones()
   const f = montar({ config: { llavesVersiones: [llaves.publica] }, env })
   const { llave } = crearLlave(f.ctx, 'CI', null, null)
-  crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
+  crearCreador(f.ctx, 'eva@example.com', 'Eva')
   return { f, llaves, llave }
 }
 
@@ -230,7 +230,7 @@ describe('el freno automático de una tirada', () => {
     const reg = uno<{ evento: string; actor_id: string; datos: string }>(f.ctx.db, `select * from registro where evento = 'version_frenada'`)!
     expect(reg.actor_id).toBe('freno-automatico')
     expect(JSON.parse(reg.datos)).toMatchObject({ id, version: '0.2.0', canal: 'estable', con_fallos: 2, activas: 4 })
-    const correo = f.cartero.buzon.find((c) => c.para === 'usuario@ejemplo.com' && /0\.2\.0/.test(c.asunto))
+    const correo = f.cartero.buzon.find((c) => c.para === 'eva@example.com' && /0\.2\.0/.test(c.asunto))
     expect(correo?.texto).toMatch(/2 de 4/)
     // Detenida: quien no la tenía ya no la recibe.
     expect((await activa(f, 'nueva_instalacion_que_pregunta', '0.1.0')).status).toBe(204)
@@ -302,10 +302,10 @@ describe('el freno automático de una tirada', () => {
 // ——— El panel ———
 
 async function conCreador(f: Faro) {
-  if (!porCorreo(f.ctx, 'usuario@ejemplo.com')) crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
-  const operador = f.navegador('198.51.100.1')
-  await operador.entrarConCodigo(f, 'usuario@ejemplo.com')
-  return operador
+  if (!porCorreo(f.ctx, 'eva@example.com')) crearCreador(f.ctx, 'eva@example.com', 'Eva')
+  const eva = f.navegador('198.51.100.1')
+  await eva.entrarConCodigo(f, 'eva@example.com')
+  return eva
 }
 
 const sinEtiquetas = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
@@ -313,11 +313,11 @@ const sinEtiquetas = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&#39;/g,
 describe('los fallos en el panel del creador', () => {
   it('agrupados por huella: veces, instalaciones, versiones y sistemas, el último mensaje y la pila', async () => {
     const f = montar()
-    const operador = await conCreador(f)
+    const eva = await conCreador(f)
     await enviar(f, informe({}, [fallo({ veces: 2 })]), { instalacion: INST[0] })
     await enviar(f, informe({ version: '0.2.1', sistema: 'win-x64' }, [fallo({ veces: 3, mensaje: 'TypeError: lo último' })]), { instalacion: INST[1] })
     await enviar(f, informe({}, [fallo({ huella: 'fedcba9876543210', proceso: 'cerebro', tipo: 'salida', mensaje: 'El cerebro salió con 1' })]), { instalacion: INST[2] })
-    const r = await operador.get('/panel/fallos')
+    const r = await eva.get('/panel/fallos')
     expect(r.status).toBe(200)
     const t = sinEtiquetas(await r.text())
     expect(t).toContain('TypeError: lo último')
@@ -334,27 +334,27 @@ describe('los fallos en el panel del creador', () => {
 
   it('visto y resuelto se marcan desde el panel; sin el Origin del Faro, no', async () => {
     const f = montar()
-    const operador = await conCreador(f)
+    const eva = await conCreador(f)
     await enviar(f, informe())
     const estado = () => uno<{ estado: string }>(f.ctx.db, 'select estado from fallos_estado where huella = ?', '0123456789abcdef')?.estado
     expect(estado()).toBe('nuevo')
-    expect((await operador.pedir('/panel/fallos/0123456789abcdef', { method: 'POST', body: new URLSearchParams({ estado: 'visto' }), headers: { 'content-type': 'application/x-www-form-urlencoded' }, origen: 'https://otra.web' })).status).toBe(403)
+    expect((await eva.pedir('/panel/fallos/0123456789abcdef', { method: 'POST', body: new URLSearchParams({ estado: 'visto' }), headers: { 'content-type': 'application/x-www-form-urlencoded' }, origen: 'https://otra.web' })).status).toBe(403)
     expect(estado()).toBe('nuevo')
-    expect((await operador.formulario('/panel/fallos/0123456789abcdef', { estado: 'visto' })).status).toBe(303)
+    expect((await eva.formulario('/panel/fallos/0123456789abcdef', { estado: 'visto' })).status).toBe(303)
     expect(estado()).toBe('visto')
-    expect((await operador.formulario('/panel/fallos/0123456789abcdef', { estado: 'resuelto' })).status).toBe(303)
+    expect((await eva.formulario('/panel/fallos/0123456789abcdef', { estado: 'resuelto' })).status).toBe(303)
     expect(estado()).toBe('resuelto')
     // Un estado que no existe o una huella que no es una huella no cambian nada.
-    await operador.formulario('/panel/fallos/0123456789abcdef', { estado: 'borrado' })
+    await eva.formulario('/panel/fallos/0123456789abcdef', { estado: 'borrado' })
     expect(estado()).toBe('resuelto')
-    expect((await operador.formulario('/panel/fallos/no-es-una-huella', { estado: 'visto' })).status).toBe(303)
+    expect((await eva.formulario('/panel/fallos/no-es-una-huella', { estado: 'visto' })).status).toBe(303)
   })
 
   it('un fallo resuelto que vuelve en una versión más nueva se reabre; en la misma, no', async () => {
     const f = montar()
-    const operador = await conCreador(f)
+    const eva = await conCreador(f)
     await enviar(f, informe())
-    await operador.formulario('/panel/fallos/0123456789abcdef', { estado: 'resuelto' })
+    await eva.formulario('/panel/fallos/0123456789abcdef', { estado: 'resuelto' })
     await enviar(f, informe(), { instalacion: INST[0] })
     const estado = () => uno<{ estado: string }>(f.ctx.db, 'select estado from fallos_estado where huella = ?', '0123456789abcdef')?.estado
     expect(estado()).toBe('resuelto')
@@ -373,22 +373,22 @@ describe('los fallos en el panel del creador', () => {
 
   it('cada versión que sale dice cuántas instalaciones tienen fallos graves de las activas; las cifras, los fallos sin mirar', async () => {
     const { f, llaves, llave } = conVersiones({ FARO_FRENO_MINIMO: '0' })
-    const operador = await conCreador(f)
+    const eva = await conCreador(f)
     await publicar(f, llaves, llave, { version: '0.2.0', serie: 1, porcentaje: 10 })
     for (const inst of INST) await activa(f, inst, '0.2.0')
     await enviar(f, informe(), { instalacion: INST[0] })
-    const t = sinEtiquetas(await (await operador.get('/panel/versiones')).text())
+    const t = sinEtiquetas(await (await eva.get('/panel/versiones')).text())
     expect(t).toMatch(/1 de 4 instalaciones con fallos graves/)
-    const cifras = sinEtiquetas(await (await operador.get('/panel')).text())
+    const cifras = sinEtiquetas(await (await eva.get('/panel')).text())
     expect(cifras).toMatch(/Fallos 1 sin mirar/)
   })
 
   it('el registro cuenta el freno con el Faro como autor', async () => {
     const { f, llaves, llave } = conVersiones()
-    const operador = await conCreador(f)
+    const eva = await conCreador(f)
     await publicar(f, llaves, llave, { version: '0.2.0', serie: 1, porcentaje: 10 })
     for (const inst of INST.slice(0, 2)) await enviar(f, informe(), { instalacion: inst })
-    const t = sinEtiquetas(await (await operador.get('/panel/registro')).text())
+    const t = sinEtiquetas(await (await eva.get('/panel/registro')).text())
     expect(t).toMatch(/Faro \(freno automático\)/)
     expect(t).toMatch(/Frenó la 0\.2\.0 \(estable\): 2 de 2 instalaciones con fallos graves/)
   })
@@ -437,18 +437,18 @@ describe('un Faro con datos que se actualiza a esta versión', () => {
     const db = new DatabaseSync(':memory:')
     db.exec('pragma foreign_keys = on; create table esquema (version integer not null); insert into esquema (version) values (9)')
     for (const m of MIGRACIONES.slice(0, 9)) db.exec(m)
-    db.exec(`insert into usuarios (id, correo, papel, creada_en) values ('u_operador', 'usuario@ejemplo.com', 'creador', 0);
+    db.exec(`insert into usuarios (id, correo, papel, creada_en) values ('u_eva', 'eva@example.com', 'creador', 0);
       insert into versiones (id, producto, canal, version, serie, manifiesto, firma, estado, porcentaje, creada_en) values ('v_1', 'esme', 'estable', '0.1.1', 1, '{}', 'x', 'completa', 100, 0);
       insert into ficheros (version_id, nombre, sistema, sha512, tamano, recibido) values ('v_1', 'Esme-0.1.1.AppImage', 'linux-x64', 'abc', 10, 1);
       insert into instalaciones (id, producto, canal, version, sistema, primera_vez, ultima_vez) values ('i_1', 'esme', 'estable', '0.1.1', 'linux-x64', 0, 0);
-      insert into opiniones (id, usuario_id, tipo, texto, creada_en) values ('o_1', 'u_operador', 'fallo', 'se cierra', 0)`)
+      insert into opiniones (id, usuario_id, tipo, texto, creada_en) values ('o_1', 'u_eva', 'fallo', 'se cierra', 0)`)
     migrar(db)
     expect((db.prepare('select version from esquema').get() as { version: number }).version).toBe(MIGRACIONES.length)
     expect(db.prepare('select nombre, sha256 from ficheros').all()).toEqual([{ nombre: 'Esme-0.1.1.AppImage', sha256: null }])
     expect(db.prepare('select count(*) n from opiniones').get()).toEqual({ n: 1 })
     expect(db.prepare('select count(*) n from instalaciones').get()).toEqual({ n: 1 })
     db.exec(`insert into fallos (huella, producto, version, instalacion, usuario_id, sistema, proceso, tipo, mensaje, veces, primera, ultima, recibido_en)
-      values ('0123456789abcdef', 'esme', '0.1.1', 'i_1', 'u_operador', 'linux-x64', 'principal', 'excepcion', 'x', 1, 0, 0, 0)`)
+      values ('0123456789abcdef', 'esme', '0.1.1', 'i_1', 'u_eva', 'linux-x64', 'principal', 'excepcion', 'x', 1, 0, 0, 0)`)
     expect(() => db.exec(`insert into fallos (huella, producto, version, instalacion, sistema, proceso, tipo, mensaje, veces, primera, ultima, recibido_en)
       values ('0123456789abcdef', 'esme', '0.1.1', 'i_2', 'linux-x64', 'kernel', 'excepcion', 'x', 1, 0, 0, 0)`)).toThrow()
     // Migrar otra vez no hace nada (cada migración, una sola vez).

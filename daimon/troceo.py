@@ -10,7 +10,7 @@ presupuesto. Aquí la tabla entra POR FILAS, que es lo que el juez midió (+0,75
 ESPEJO de `core/mind/troceo.ts` (el kit): los dos tienen que sacar los MISMOS trozos, byte a byte. El test
 de conformidad del kit lo comprueba (`tests/troceo-conformidad.test.ts`).
 
-Referencia: docs/PRUEBA-0.md, el módulo esme.nucleo.troceo-pro y su bench.json.
+Referencia: el módulo esme.nucleo.troceo-pro y su bench.json.
 """
 from __future__ import annotations
 

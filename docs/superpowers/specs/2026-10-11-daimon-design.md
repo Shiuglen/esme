@@ -1,9 +1,9 @@
 # Daimon — especificación de diseño
 
 - **Fecha:** 2026-10-11
-- **Estado:** borrador para revisión del usuario.
-- **Nombre:** «Daimon» es el nombre en clave. El nombre comercial se decide antes del lanzamiento. Reglas: nada con «ai», que sea propio y sofisticado, y comprobado por RDAP y en registros de marcas.
-- **Fuentes de esta especificación:** las conversaciones de diseño del 2026-10-11, más el registro de decisiones e investigación en `~/.local/share/proyecto-research/v2/00-hallazgos.md`.
+- **Estado:** especificación de arquitectura base.
+- **Nombre:** «Daimon» es el nombre en clave del núcleo (el producto público se llama **Esme**).
+- **Fuentes de esta especificación:** las conversaciones de diseño y la revisión bibliográfica inicial del 2026-10-11.
 
 ---
 
@@ -35,7 +35,7 @@ Las IAs ponen el lenguaje y el conocimiento general. Daimon pone lo que les falt
 7. **Agnóstico de modelos y de proveedores.** Ninguna pieza externa es imprescindible.
 8. **Honestidad.** Se separan hechos, afirmaciones de terceros e hipótesis. No se inventan cifras.
 9. **La belleza sigue a la sustancia.** La parte visual muestra la red real y se diseña después de que la red funcione.
-10. **El proyecto de la empresa del creador queda fuera de todo (nombre en la configuración global del agente)**: datos, ejemplos, pruebas y documentación.
+10. **Exclusión configurable de proyectos confidenciales:** los filtros de exclusión permiten dejar fuera de la ingesta, pruebas y recuerdos cualquier proyecto sensible configurado por el usuario.
 
 ---
 
@@ -168,7 +168,7 @@ Cualquier cambio de la propia mente pasa por modo sombra y por el guardián de i
 - **«¿Cabe en tu PC?»:** antes de descargar un modelo se estiman RAM/VRAM, velocidad y disco. Solo se aceptan formatos seguros (safetensors).
 - **Gobernador:** prioridad mínima del sistema (nice/cgroups) y pausa cuando el usuario usa GPU, juega o ejecuta su modelo local.
 - **Nube elástica:** opcional, con tope de gasto fijado por el usuario (0 $ por defecto) y GPU confidencial (TEE).
-- **Alma:** estado cifrado con la llave del usuario (*zero-knowledge*), versiones con máquina del tiempo, respaldo local y, opcionalmente, en un relevo cifrado en los servidores propios del usuario (nunca el servidor de la empresa del creador), exportable, y recuperación social Shamir 3-de-5.
+- **Alma:** estado cifrado con la llave del usuario (*zero-knowledge*), versiones con máquina del tiempo, respaldo local y, opcionalmente, en un relevo cifrado en los servidores propios del usuario, exportable, y recuperación social Shamir 3-de-5.
 
 ---
 
@@ -220,14 +220,14 @@ Cualquier cambio de la propia mente pasa por modo sombra y por el guardián de i
 **Objetivo:** medir de forma justa si una capa de memoria mejora a la IA con las tareas reales del usuario.
 
 **Fuentes de datos (todas locales):**
-1. Las transcripciones de Claude Code del usuario (`~/.claude/projects/**/*.jsonl`).
-2. El vault de Obsidian (`~/notas/`).
-3. Las documentaciones de `~/proyecto` y `~/Ingresos`.
-4. La investigación en `~/.local/share/proyecto-research/`.
+1. Transcripciones de sesiones locales de agentes de código (`~/.claude/projects/**/*.jsonl`).
+2. Notas personales en Markdown del usuario.
+3. Documentación de proyectos locales seleccionados.
+4. Notas de investigación técnica local.
 
 **Filtros obligatorios:**
 - Redacción de secretos.
-- **Exclusión total de cualquier fragmento que mencione el proyecto de la empresa del creador** o su ruta.
+- **Exclusión total de cualquier fragmento o ruta que coincida con la lista de exclusión configurada por el usuario.**
 - Exclusión de datos de terceros.
 
 **Construcción del examen:**
@@ -267,7 +267,7 @@ El juez es un modelo distinto del que responde, con rúbrica. Una muestra se rev
 
 | Unidad | Hace | Interfaz | Depende de |
 |---|---|---|---|
-| `ingest` | Lee fuentes, redacta secretos, excluye el proyecto de la empresa, trocea y asigna procedencia | `ingest(fuente) -> [Evento]` | `immune.redact`, `immune.exclude` |
+| `ingest` | Lee fuentes, redacta secretos, aplica exclusiones, trocea y asigna procedencia | `ingest(fuente) -> [Evento]` | `immune.redact`, `immune.exclude` |
 | `immune` | Redacción, exclusiones, confianza, compartimentos | Funciones puras + reglas | — |
 | `lens` | Codificador + adaptador personal | `encode(textos) -> vectores`; `train_adapter(pares)` | modelo estático local |
 | `hippocampus` | Almacén exacto, índice, recuperación iterativa, grafo de dependencias, borrado propagado | `store(evento)`, `recall(consulta, k, saltos)`, `forget(id) -> certificado` | `lens`, SQLite |
@@ -294,7 +294,7 @@ El juez es un modelo distinto del que responde, con rúbrica. Una muestra se rev
 
 | Riesgo | Mitigación |
 |---|---|
-| Hacer trampa con el examen (Goodhart) | Examen oculto congelado más señales reales; el guardián de integridad del ProyectoDemo v1 se reutiliza como idea |
+| Hacer trampa con el examen (Goodhart) | Examen oculto congelado más señales reales y guardián de integridad contra pruebas relajadas |
 | Confianza fabricada al consolidar | Verificador antes de consolidar; caducidad |
 | Envenenamiento por fuentes externas | Cuarentena, procedencia, desaprender en cascada, filtro de inyección |
 | Pocos datos personales para entrenar | Métodos que aprenden con poco (bandido, Memory-R1, adaptadores pequeños) y datos generados validados |
@@ -303,10 +303,10 @@ El juez es un modelo distinto del que responde, con rúbrica. Una muestra se rev
 | Alcance enorme | Fases con criterio de éxito y aprobación del usuario en cada paso |
 | Juez LLM sesgado | Juez distinto del que responde, calibración manual e intervalos de confianza |
 
-## 12. Lo que se conserva del ProyectoDemo v1 (lecciones, no código)
+## 12. Lecciones de prototipos anteriores
 
 - Guardián de integridad contra pruebas relajadas.
-- Medir con honestidad (por ejemplo, el +0,025 del autoexamen se reportó tal cual).
+- Medir con honestidad (reportar deltas reales tal cual salen).
 - Arreglo del gradiente de subpalabras.
 - Resultado negativo de la plasticidad de lóbulos: la neurogénesis y la mitosis cubren mejor la novedad que reiniciar pesos.
 
@@ -362,5 +362,3 @@ El juez es un modelo distinto del que responde, con rúbrica. Una muestra se rev
 - Hyperagents 2603.19461
 - Survey de memoria 2512.13564
 - RouteLLM, LLMRouter 2608.06867, Model2Vec
-
-Detalle y matices (qué está verificado y qué no) en `~/.local/share/proyecto-research/v2/00-hallazgos.md`.

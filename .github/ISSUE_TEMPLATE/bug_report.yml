@@ -1,0 +1,98 @@
+name: Bug Report
+description: Report a reproducible bug in Esme (daimon, Studio, Harness, Rust Core, Mobile, Electron app, Faro, or packaging)
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug!
+        - For **questions or troubleshooting**, please use [GitHub Discussions Q&A](https://github.com/Shiuglen/esme/discussions/categories/q-a).
+        - For **security vulnerabilities**, **do not open a public issue** — report privately via [GitHub Security Advisories](https://github.com/Shiuglen/esme/security/advisories/new).
+        - **Privacy reminder:** Redact API keys, tokens, `.env` values, and personal memory snippets before submitting.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of Esme is affected?
+      options:
+        - daimon (Python local mind / MCP server)
+        - Esme Studio (nueva/esme)
+        - Agent Harness (nueva/harness)
+        - Rust Core / Native Shell
+        - Mobile Companion (nueva/movil)
+        - app (Electron desktop application)
+        - faro (Self-hosted accounts & releases server)
+        - Packaging / Installers / Signing
+        - Documentation
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - iOS / Mobile
+        - Docker / Container
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Esme commit/version, Python version (`python3 --version`), Node.js version (`node --version`), Rust version (`rustc --version`), and MCP client if applicable.
+      placeholder: "e.g. main (abc1234), Python 3.13.2, Node 24.x, Rust 1.86, Claude Code"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Exact commands or UI steps to trigger the issue.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs (Redacted)
+      description: Paste relevant terminal output or error traces. Remove any API keys, tokens, or personal memories.
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission Checklist
+      options:
+        - label: I searched existing issues and discussions to verify this is not a duplicate.
+          required: true
+        - label: I redacted all secrets, tokens, and personal data from my report and logs.
+          required: true

@@ -1,10 +1,8 @@
 # Proyectos: Esme orquesta equipos de agentes (31 oct 2026)
 
-> Encargo de operador (30-oct): «esto de proyectos y esto de orquestación de cloud me encanta, entonces quiero que lo reflejes
-> también dentro de ESME… que tenga este poder… escalarlo aún más». Lo que operador usa hoy en la nube: una coordinadora que
-> conversa contigo y abre hilos; cada hilo, un agente con su motor trabajando en paralelo (en la nube o en el PC); una
-> memoria compartida; listas de pasos, decisiones con opción recomendada, avisos que despiertan a quien toca y una
-> biblioteca de resultados. Esta spec lo trae a Esme y lo supera.
+> 31-oct-2026. Diseño de orquestación local de proyectos multiagente: una coordinadora que conversa contigo y abre hilos;
+> cada hilo, un agente con su motor trabajando en paralelo (en local o en un servidor propio); memoria compartida por tema,
+> listas de pasos, decisiones con opción recomendada, avisos y biblioteca de resultados.
 
 ## 1. Qué es un proyecto
 Un **objetivo** con su **coordinadora** (la que conversa contigo, propone el plan y reparte el trabajo), sus **hilos**
@@ -26,7 +24,7 @@ traer los cambios, herencia de la mente, jaula de credenciales, permisos, correc
 | Qué hay que mirar | mensajes repartidos por hilos | **una bandeja** ordenada por lo que más cuesta dejar esperando |
 | Memoria | ficheros sueltos | notas por tema con versión y autor, **más** tu mente (la herencia) y la del equipo |
 | Gasto | no se ve | uso por hilo y por coordinadora, **tope de presupuesto** que pregunta antes de seguir |
-| Dónde vive | en un servidor ajeno | en **tu** equipo; el proyecto es un registro que se muda a tu servidor (el 101) o se lee desde el móvil |
+| Dónde vive | en un servidor ajeno | en **tu** equipo; el proyecto es un registro que se muda a un servidor propio o se lee desde el móvil |
 | Cómo empezar | en blanco | **plantillas de proyecto** (siete de casa, las tuyas, y mañana las de la Tienda) |
 
 ## 3. Arquitectura
@@ -42,7 +40,7 @@ traer los cambios, herencia de la mente, jaula de credenciales, permisos, correc
 - **El proyecto es su registro** (`<datos de Esme>/proyectos/<id>/eventos.jsonl`): solo se añade, con el mismo sobre y
   la misma cadena de huellas que las sesiones del kit (`estandar/sesion.spec.yaml`). Compatible byte a byte en los dos
   sentidos (prueba con un registro sellado por el código del kit). Un solo escritor (el dueño, con época): mudar el
-  proyecto al 101 es un `traspaso` y un `dueno` nuevo, no copiar estado.
+  proyecto a otra máquina es un `traspaso` y un `dueno` nuevo, no copiar estado.
 - **El estado no se guarda**: sale del reductor. Lo que no se puede aplicar se cuenta y se sigue (un tipo del futuro no
   rompe un aparato viejo). Un hilo solo depende de hilos que ya existen: **no puede haber ciclos**.
 - **El director** escucha al Taller, apunta en el registro solo lo que cambió y arranca lo que el plan diga. No decide
@@ -85,7 +83,7 @@ nota más nueva a la más vieja, dentro de un presupuesto; el encargo nunca se r
    conversación con la coordinadora, «Te necesita», hilos por fases con su lista de pasos, autonomía, cupo y tope,
    memoria y biblioteca), «De tus proyectos» en Hoy, y su pieza en el laboratorio (`?pieza=proyectos`, con `&abrir=orquesta`,
    `&nuevo`, `&vacio`, `&hoy` y `&tema=dia`). Comprobada en Chromium sin interfaz a 1440, 820 y 375 px, de noche y de día.
-5. **F5 — Otras máquinas**: hilos que corren en el 101 o en un VPS (`ejecutor`), y mudar el proyecto entero.
+5. **F5 — Otras máquinas**: hilos que corren en un servidor propio o en un VPS (`ejecutor`), y mudar el proyecto entero.
 6. **F6 — Plantillas en la Tienda**: `kind: template` del kit v2 con su plan de hilos.
 7. **F7 — Con personas**: proyectos de equipo sobre la mente de equipo y el tablero (C3).
 

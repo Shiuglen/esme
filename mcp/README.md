@@ -64,7 +64,7 @@ node mcp/publicar.mjs --publicar   # publica (necesita REGISTRY_TOKEN)
 ```
 
 El token se pide al registro iniciando sesión con GitHub. **Antes de publicar la primera vez** hay que
-subir el cerebro a PyPI con el nombre y la versión que dice `server.json` (`daimon-esme` 0.1.0): si el
+subir el cerebro a PyPI con el nombre y la versión que dice `server.json` (`daimon-esme` 0.1.1): si el
 paquete no existe, quien instale desde el registro se queda sin servidor.
 
 ## Lo que este servidor NO es

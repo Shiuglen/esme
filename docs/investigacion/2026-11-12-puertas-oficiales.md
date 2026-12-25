@@ -1,6 +1,6 @@
 # Por qué puerta entra lo que la persona ya paga (12-nov-2026)
 
-operador pidió conectar en Esme todas las suscripciones (Claude, ChatGPT, Grok y las demás) y las claves de API. Antes de construir se leyó lo que dice cada proveedor en su fuente primaria. Todo lo de esta página se leyó el 12-nov-2026 desde el PC de operador, porque la sesión en la nube no llega a varios de estos sitios. Lo que no se pudo leer está marcado.
+Para conectar en Esme todas las suscripciones (Claude, ChatGPT, Grok y las demás) y las claves de API respetando sus condiciones, se leyó lo que dice cada proveedor en su fuente primaria el 12-nov-2026. Lo que no se pudo leer está marcado.
 
 Lo que sale de aquí vive en el código como datos: `app/src/main/conexiones/fichas.ts`. Cada puerta lleva su frase, su fuente y el día en que se leyó, y el panel las enseña en «Lo que permite…».
 
@@ -31,7 +31,7 @@ Nunca un proxy que convierte una suscripción en API. Es lo que los proveedores 
 - Fuente: https://code.claude.com/docs/en/legal-and-compliance
 - Anthropic no deja que una app de terceros ofrezca el inicio de sesión de Claude.ai ni que encamine peticiones con las credenciales de un plan. Sí deja que la persona entre en Claude Code, sin modificar. Los límites del plan suponen un uso individual corriente.
 - Lo que queda del plan: Claude Code lo cuenta en su salida (`rate_limit_event`, con estado, hora de renovación y a veces cuánto llevas). Fuente: https://code.claude.com/docs/en/agent-sdk/typescript. Esme lo lee al vuelo y no pregunta nada.
-- **Comprobado con la cuenta de operador** (Claude Code 2.1.319, una pregunta mínima, 12-nov): el aviso llega en cada turno, nombra la ventana (`five_hour`) y trae además `unifiedWindows`, que no está en la documentación: la ventana de 5 horas y la de la semana, cada una con su fracción gastada (0,39 es un 39 %) y su hora de renovación. El lector lee las dos. También dice si se está gastando uso extra (`isUsingOverage`); Esme aún no lo enseña.
+- **Comprobado en una cuenta real** (Claude Code 2.1.319, una pregunta mínima, 12-nov): el aviso llega en cada turno, nombra la ventana (`five_hour`) y trae además `unifiedWindows`, que no está en la documentación: la ventana de 5 horas y la de la semana, cada una con su fracción gastada (0,39 es un 39 %) y su hora de renovación. El lector lee las dos. También dice si se está gastando uso extra (`isUsingOverage`); Esme aún no lo enseña.
 
 ### ChatGPT
 - Fuentes: https://developers.openai.com/codex/auth, https://developers.openai.com/siwc/quickstart, https://developers.openai.com/siwc/token-sharing-open-source y los «Sign in with ChatGPT Terms» de openai.com, en vigor desde el 4-nov-2026.
@@ -44,7 +44,7 @@ Nunca un proxy que convierte una suscripción en API. Es lo que los proveedores 
   - El uso en segundo plano pide consentimiento expreso.
   - Solo la app conectada: no se puede ofrecer como una API de uso general.
 - Lo que queda del plan: Codex lo apunta en sus sesiones (`rate_limits`, con dos ventanas, su porcentaje y su hora de renovación). Fuente: `protocol.rs` de openai/codex. Esme lee solo el final de las sesiones recientes.
-- **Sin comprobar:** el PC de operador no tiene Codex, así que el lector está probado contra la forma que publica OpenAI, no contra una sesión suya.
+- **Sin comprobar:** en el equipo de prueba no había Codex instalado, así que el lector está probado contra la forma que publica OpenAI, no contra una sesión real.
 
 ### Gemini
 - Fuente: https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md
@@ -68,16 +68,16 @@ Nunca un proxy que convierte una suscripción en API. Es lo que los proveedores 
 - El saldo de una clave. De OpenRouter sí se leyó después (https://openrouter.ai/docs/api/reference/limits): `GET /api/v1/key` devuelve el tope de esa clave si lo tiene (`limit`, `limit_remaining`, que es `null` si no hay tope), lo gastado hoy (`usage_daily`), lo gastado en total (`usage`) y si la cuenta es gratis (`is_free_tier`). **No da el saldo de la cuenta**, que es lo que la gente quiere saber; eso va por otro punto de su API que no se ha leído. Por eso el panel no enseña saldos todavía: con lo leído solo saldría el tope de la clave, que casi nadie pone.
 - Cursor, Kimi y Mistral: sus fichas llevan la lectura del 12-oct.
 
-## Lo que esto le pide a operador
+## Decisiones de producto que se derivan
 
-1. **«Continuar con ChatGPT» es posible si el cliente de Esme es de código abierto**, o si OpenAI acepta a Esme por el formulario. El repositorio es privado hoy. Es una decisión de producto, no técnica.
-2. **Nunca se podrá cobrar por usar el plan de ChatGPT dentro de Esme.** Lo que Esme cobre tiene que ser otra cosa: la memoria, el equipo, el ordenador en la nube.
+1. **«Continuar con ChatGPT» es posible para clientes de código abierto**, o solicitándolo a OpenAI mediante el formulario correspondiente.
+2. **Nunca se debe cobrar por usar el plan de ChatGPT dentro de Esme.** El valor de pago eventual debe recaer en otras capas (equipo, sincronización, infraestructura en la nube).
 3. **El relevo es entre proveedores, no entre cuentas del mismo.** Rotar dos cuentas de ChatGPT para esquivar el límite está prohibido con esas palabras. Pasar de Claude a ChatGPT cuando Claude se agota no lo está.
-4. **El ordenador de Esme en la nube** encaja con OpenAI solo si es una máquina que controla esa persona. Ya era la decisión del 7-nov.
+4. **Un entorno remoto de Esme en la nube** encaja con las condiciones de OpenAI solo si es una máquina aislada que controla esa persona.
 
 ## Las librerías del panel
 
-operador pidió librerías reales antes que piezas a mano. Se midió en npm el 12-nov:
+Priorizando librerías consolidadas frente a componentes hechos a mano, se evaluó en npm el 12-nov:
 
 | Para | Elegida | Las otras | Por qué |
 |---|---|---|---|

@@ -34,6 +34,6 @@ el creador decida cuáles son. Los precios no se inventan: los pone el creador.
 - `app/src/main/licencia/clave-publica.ts`: la clave pública que va dentro de la app.
 - `scripts/esme-licencias.mjs`: el creador crea sus claves una vez y emite invitaciones:
   `node scripts/esme-licencias.mjs invitar --para "Ana" --plan colaborador --dias 365`.
-- La clave privada vive en `~/.config/esme-licencias/privada.pem` (permisos 600), **nunca en el repo ni en el vault**.
+- La clave privada vive en `~/.config/esme-licencias/privada.pem` (permisos 600), **nunca en el repositorio**.
   Si se pierde, se crean claves nuevas y se reemiten los códigos; si se filtra, igual y se rota.
 - Ajustes › Tu plan: pegar el código, ver el plan, para quién es y cuándo caduca, y quitarlo.

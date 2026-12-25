@@ -213,7 +213,7 @@
    "commit": "f409cc26b42b41116ad5267fbebc84c75c6c9f8b",
    "fecha": "2026-10-24",
    "titulo": "Traído a casa: la palanca del programa nombrado (el que se cita manda)",
-   "encargo": "Traído a casa: la palanca del programa nombrado (el que se cita manda)\n\nTrabajo del agente del Taller taller-01 (OpenCode, GLM-5.3) del 23-oct que se quedó en su copia sin\nconfirmar cuando la cuota gratuita se acabó; traído a casa y re-medido el 24-oct.\n\nCuando la pregunta nombra un programa que la mente ha mirado con el espejo (una fuente rea:), ese\nconocimiento entra en el pool aunque el pool corto no lo trajera y va por delante del recuerdo\ntemático. Regla estructural en daimon/thalamus.py: los pesos aprendidos no se tocan.\n\nRe-medido hoy sobre la mente real (prueba0.py banco): 0,8571 sin la palanca → 0,9921 con ella (14\npreguntas), el mismo número que dio el agente. La guardia del examen (sin cambios) es la del informe del\nagente; no la he vuelto a correr. tests/test_thalamus.py 17 → 21. La suite de Python entera pasa\nfichero a fichero: 317 en verde. Informe: docs/resultados/2026-10-23-la-palanca-del-programa-nombrado.md.",
+   "encargo": "Traído a casa: la palanca del programa nombrado (el que se cita manda)\n\nTrabajo de un agente del Taller (OpenCode, GLM-5.3) que se quedó en su copia sin\nconfirmar cuando la cuota gratuita se acabó; traído a casa y re-medido.\n\nCuando la pregunta nombra un programa que la mente ha mirado con el espejo (una fuente rea:), ese\nconocimiento entra en el pool aunque el pool corto no lo trajera y va por delante del recuerdo\ntemático. Regla estructural en daimon/thalamus.py: los pesos aprendidos no se tocan.\n\nRe-medido sobre la mente real (prueba0.py banco): 0,8571 sin la palanca → 0,9921 con ella (14\npreguntas), el mismo número que dio el agente. La guardia del examen (sin cambios) es la del informe del\nagente; no la he vuelto a correr. tests/test_thalamus.py 17 → 21. La suite de Python entera pasa\nfichero a fichero: 317 en verde.",
    "tipo": "arreglar",
    "lenguaje": "py",
    "grupo": "vista",
@@ -465,7 +465,7 @@
    "commit": "7a4708a8451a07a8544212ff02e6cc2a27ef1fa9",
    "fecha": "2026-10-23",
    "titulo": "La copia que ya existe se adopte: el worktree sabe quién lo tiene",
-   "encargo": "La copia que ya existe se adopte: el worktree sabe quién lo tiene\n\ncrearCopia troncaba la tarea si la rama esme/<id> ya volaba (app reiniciada, worktree huérfano, residuo a medias). Ahora se adopta con su historia (base = merge-base de su rama con la casa), la rama abandonada se vuelve a criar (prune + add), el residuo sin git se limpia y la carpeta nueva de Esme se sigue sin un punto de partida de más. Fila 20 del acta: la práctica de Deska (worktreeInUse / usedByAnotherTask) sin registro de dueños aparte — el dueño es el nombre de la rama. app: 974/974 · typecheck limpio. Traído a casa del commit 06d67bd del taller taller-01.",
+   "encargo": "La copia que ya existe se adopte: el worktree sabe quién lo tiene\n\ncrearCopia troncaba la tarea si la rama esme/<id> ya volaba (app reiniciada, worktree huérfano, residuo a medias). Ahora se adopta con su historia (base = merge-base de su rama con la casa), la rama abandonada se vuelve a criar (prune + add), el residuo sin git se limpia y la carpeta nueva de Esme se sigue sin un punto de partida de más. Sin registro de dueños aparte: el dueño de cada worktree es el nombre de la rama `esme/<id>`. app: 974/974 · typecheck limpio.",
    "tipo": "arreglar",
    "lenguaje": "ts",
    "grupo": "vista",
@@ -618,7 +618,7 @@
     "los enlaces a la web del Faro solo a sus páginas conocidas, en el mismo Faro"
    ],
    "total": 28,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 66,
     "ficheros": 3
@@ -679,7 +679,7 @@
     "keys.json lo que no es un objeto de claves cuenta como roto"
    ],
    "total": 5,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 23,
     "ficheros": 1
@@ -706,7 +706,7 @@
     "Taller: la escalera de modelos un peldaño que falla casi siempre en este equipo se salta, y la persona sabe por qué"
    ],
    "total": 170,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 172,
     "ficheros": 2
@@ -717,7 +717,7 @@
    "commit": "c351d0ad0f4b5247d17a8de1f66d3516c43a0888",
    "fecha": "2026-11-12",
    "titulo": "Sin llavero, Esme no pisa la llave de tu mente",
-   "encargo": "Sin llavero, Esme no pisa la llave de tu mente\n\nSi Esme arranca sin poder leer el llavero (sesión sin D-Bus, llavero aún\ncerrado), crearTokenMente ya no cambia el token guardado: esa sesión usa\nuno propio. Y lo guardado en el modo de texto plano de Linux («v10») se\nvuelve a cifrar con el llavero («v11») la primera vez que se lee con uno\nde verdad, sin tocar las demás claves ni reescribir en cada lectura.\n\nSalió al comprobar el panel de conexiones en el PC de operador sin pantalla.",
+   "encargo": "Sin llavero, Esme no pisa la llave de tu mente\n\nSi Esme arranca sin poder leer el llavero (sesión sin D-Bus, llavero aún\ncerrado), crearTokenMente ya no cambia el token guardado: esa sesión usa\nuno propio. Y lo guardado en el modo de texto plano de Linux («v10») se\nvuelve a cifrar con el llavero («v11») la primera vez que se lee con uno\nde verdad, sin tocar las demás claves ni reescribir en cada lectura.\n\nSalió al comprobar el panel de conexiones en un equipo Linux sin pantalla.",
    "tipo": "arreglar",
    "lenguaje": "ts",
    "grupo": "vista",
@@ -731,7 +731,7 @@
     "el token de la mente tampoco se pisa si leerlo lanza"
    ],
    "total": 18,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 30,
     "ficheros": 2
@@ -754,7 +754,7 @@
     "la salida cortada: el final de la orden no dice cómo acabaron las pruebas el resumen de node --test y de unittest se lee aunque la salida esté cortada"
    ],
    "total": 54,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 26,
     "ficheros": 1
@@ -790,7 +790,7 @@
     "a quién se le pasa el trabajo primero tu suscripción de Claude sin lectura no adelanta a nadie: aquí manda el historial"
    ],
    "total": 26,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 80,
     "ficheros": 3
@@ -816,7 +816,7 @@
     "lo que queda de tu plan lo gastado es una fracción: pasarse del tope es 100 %, y solo un número grande se toma como porcentaje ya hecho"
    ],
    "total": 27,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 44,
     "ficheros": 1
@@ -852,7 +852,7 @@
     "el recibo con la comprobación de Esme si Esme no pudo saberlo, el recibo se queda como estaba"
    ],
    "total": 15,
-   "sesion": "https://example.invalid/session",
+   "sesion": null,
    "tamano": {
     "lineas": 123,
     "ficheros": 3

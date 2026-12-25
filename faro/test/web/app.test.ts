@@ -345,16 +345,16 @@ describe('quién ve qué canal', () => {
     await n.entrarConCodigo(f, 'ana@ejemplo.com')
     expect((await n.get('/panel')).status).toBe(403)
     const { crearCreador } = await import('../../src/cuentas/usuarios.ts')
-    crearCreador(f.ctx, 'usuario@ejemplo.com', 'operador')
-    const operador = f.navegador('198.51.100.12')
-    await operador.entrarConCodigo(f, 'usuario@ejemplo.com')
+    crearCreador(f.ctx, 'eva@example.com', 'eva')
+    const eva = f.navegador('198.51.100.12')
+    await eva.entrarConCodigo(f, 'eva@example.com')
     for (const ruta of ['/panel', '/panel/personas', '/panel/versiones', '/panel/buzon', '/panel/registro', '/panel/llaves', '/panel/invitaciones']) {
-      expect((await operador.get(ruta)).status, ruta).toBe(200)
+      expect((await eva.get(ruta)).status, ruta).toBe(200)
     }
     // Dar Esme Dev a alguien pide el modo seguro: una cookie robada de hace una hora no basta.
     f.avanzar(60 * 60_000)
     const ana = porCorreo(f.ctx, 'ana@ejemplo.com')!
-    const r = await operador.formulario(`/panel/personas/${ana.id}`, { papel: 'equipo', plan: 'gratis', estado: 'activa' })
+    const r = await eva.formulario(`/panel/personas/${ana.id}`, { papel: 'equipo', plan: 'gratis', estado: 'activa' })
     expect(r.headers.get('location')).toMatch(/^\/reautenticar/)
     expect(porCorreo(f.ctx, 'ana@ejemplo.com')!.papel).toBe('usuario')
   })

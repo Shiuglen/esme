@@ -39,7 +39,7 @@ describe("Ronda 18 — La Mesa Viva Operativa Real (Salud Espacio + Checkpoints 
 
     // 3. Pulso Real del Espacio y Motores IA
     const tarjetaSalud = screen.getByTestId("tarjeta-salud-espacio");
-    expect(within(tarjetaSalud).getByTestId("salud-git-rama").textContent).toMatch(/esme-project-scaling/i);
+    expect(within(tarjetaSalud).getByTestId("salud-git-rama").textContent).toMatch(/main/i);
     expect(within(tarjetaSalud).getByTestId("salud-git-head").textContent).toMatch(/HEAD/i);
     expect(within(tarjetaSalud).getByTestId("salud-git-pendientes").textContent).toMatch(/0 \(limpio\)/i);
     const listaClis = within(tarjetaSalud).getByTestId("salud-clis-lista");

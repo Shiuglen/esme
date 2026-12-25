@@ -14,8 +14,7 @@ RAIZ = os.path.dirname(AQUI)
 DB = os.path.join(AQUI, "catalogo.db")
 SALIDA = os.path.join(RAIZ, "tienda-app", "salida", "catalogo")
 DATOS = os.path.join(RAIZ, "tienda-app", "src", "datos")
-ICONOS = ("/tmp/claude-1000/esme-worktree/"
-          "28978bed-dd14-4906-89c8-68f4b95b8a44/scratchpad/iconos")
+ICONOS = os.environ.get("ESME_CATALOGO_ICONOS") or os.path.join(AQUI, "iconos")
 
 CAMPOS = ["id", "tipo", "nombre", "titulo", "descripcion", "autor", "fuente", "origen", "orden"]
 CAMPOS_DEST = CAMPOS + ["imagen"]

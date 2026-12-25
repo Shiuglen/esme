@@ -31,8 +31,8 @@ Ver la app en el navegador con datos de muestra: sirve `dist/` y abre `/?demo=1&
 - `metro.config.js` deja a Metro importar `../puente/src` (ficheros `.ts` que se llaman `./x.js`).
 - `e2e/` pruebas de punta a punta (vitest del puente, harness real).
 
-## Icono provisional
-`assets/icono.svg` y `assets/icono-ios/` (20 a 1024 px): concepto A del logo, «el paso a lo real», una forma en contorno sobre la misma forma sólida. **Es provisional.** `assets/icon.png` (1024) lo usa Expo.
+## Icono: neutro y PENDIENTE de la marca nueva
+El concepto A del logo se descartó en el diseño inicial. Ahora es la palabra «esme» en Geist SemiBold (licencia OFL, en `assets/fuentes/`) sobre fondo oscuro. `scripts/icono.sh` (ImageMagick) genera `assets/icon.png`, `icono-ios/` (20 a 1024 px), el favicon, el de Xcode y la pantalla de arranque clara y oscura (`splash-claro/oscuro.png`, con `expo-splash-screen`). Cuando salga la marca nueva (`nueva/marca`) se cambia el dibujo en el script y se vuelve a ejecutar.
 
 ## Lo que NO se comprobó (solo se ve en un iPhone de verdad)
 - Que **compile y se instale**: `prebuild` genera `ios/`, pero no se ejecutó `pod install` ni Xcode (aquí no hay macOS).
@@ -44,3 +44,10 @@ Ver la app en el navegador con datos de muestra: sirve `dist/` y abre `/?demo=1&
 - Conexión con el teléfono **en segundo plano** (iOS corta los sockets): al volver, el cliente reconecta y pide lo perdido, probado solo con cortes simulados en Node.
 - Pantallas pequeñas (iPhone SE) y iPad (`supportsTablet: false`).
 - Declaración de cifrado de exportación de Apple (`ITSAppUsesNonExemptEncryption`): no se fijó; la decide quien firma.
+- **Ver las capturas como iPhone**: las de `capturas/` son de la versión web en Chromium (sin isla, sin barra de estado, tipografía que no es la de Apple). Hace falta el simulador de iOS o TestFlight.
+- **Pantalla de arranque** clara y oscura: `prebuild` genera el color y la imagen para los dos modos, pero solo se ve en el simulador o el teléfono.
+- **Navegación nativa**: volver deslizando desde el borde, transición y título grande que se encoge NO existen todavía (el detalle del recibo es un cambio de estado). Requiere `react-navigation` o `expo-router` y probarlo en un iPhone; no se hizo.
+- **Identidad visual**: sigue neutra (tarjetas, iconos Lucide) hasta que haya marca. Y falta decidir dónde se encarga una tarea (hoy vive en «En marcha»).
+- **Elegir carpeta**: solo se enseña el nombre; para una carpeta nueva aún se escribe la ubicación a mano. Hace falta que el puente ofrezca una lista de carpetas (no lo ofrece).
+- **Enlazar**: el paso 1 manda a la Terminal (`esme-movil emparejar`) porque Esme de escritorio aún no tiene ese botón.
+- **Insignias y «Permitir» en riesgo alto** (sin copia): el peso igual de los dos botones y el aviso se comprobaron en pruebas y capturas, no con un dedo real.

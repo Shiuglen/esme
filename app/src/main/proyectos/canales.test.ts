@@ -57,9 +57,9 @@ describe('lo que pide la ventana', () => {
 
 describe('crear un proyecto', () => {
   it('desde una plantilla, con su carpeta (una ruta entera) y los huecos que rellenaste', () => {
-    expect(pedidoDeCrear({ plantilla: 'arreglar-fallo', carpeta: '/home/operador/Daimon', valores: { 'el fallo': 'el botón', vacio: '  ' } }))
-      .toEqual({ plantilla: 'arreglar-fallo', carpeta: '/home/operador/Daimon', valores: { 'el fallo': 'el botón' } })
-    expect(pedidoDeCrear({ plantilla: 'en-blanco', carpeta: 'C:\\Users\\operador', nombre: 'P', objetivo: 'O' })).toEqual({ plantilla: 'en-blanco', carpeta: 'C:\\Users\\operador', valores: {}, nombre: 'P', objetivo: 'O' })
+    expect(pedidoDeCrear({ plantilla: 'arreglar-fallo', carpeta: '/home/usuario/esme', valores: { 'el fallo': 'el botón', vacio: '  ' } }))
+      .toEqual({ plantilla: 'arreglar-fallo', carpeta: '/home/usuario/esme', valores: { 'el fallo': 'el botón' } })
+    expect(pedidoDeCrear({ plantilla: 'en-blanco', carpeta: 'C:\\Users\\usuario', nombre: 'P', objetivo: 'O' })).toEqual({ plantilla: 'en-blanco', carpeta: 'C:\\Users\\usuario', valores: {}, nombre: 'P', objetivo: 'O' })
     expect(pedidoDeCrear({ plantilla: 'en-blanco' })).toEqual({ plantilla: 'en-blanco', carpeta: null, valores: {} })
     expect(pedidoDeCrear({ plantilla: 'en-blanco', carpeta: 'relativa/no' })).toEqual({ error: 'La carpeta tiene que ser una ruta entera.' })
     for (const p of [null, {}, { plantilla: '' }, { plantilla: 'x', nombre: '' }, { plantilla: 'x', objetivo: 3 }, { plantilla: 'x', valores: [] },
@@ -70,11 +70,11 @@ describe('crear un proyecto', () => {
 
 describe('el resumen de la lista', () => {
   it('cuenta los hilos por estado y solo lo que de verdad te necesita', () => {
-    const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
+    const ANA = { tipo: 'persona' as const, nombre: 'ana' }
     const evs: EventoProyecto[] = [
-      { tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: OPERADOR },
-      { tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'a', por: OPERADOR }, { tipo: 'hilo', id: 'b', titulo: 'B', encargo: 'b', por: OPERADOR },
-      { tipo: 'hilo', id: 'c', titulo: 'C', encargo: 'c', por: OPERADOR },
+      { tipo: 'proyecto', id: 'p', nombre: 'P', objetivo: 'O', por: ANA },
+      { tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'a', por: ANA }, { tipo: 'hilo', id: 'b', titulo: 'B', encargo: 'b', por: ANA },
+      { tipo: 'hilo', id: 'c', titulo: 'C', encargo: 'c', por: ANA },
       { tipo: 'hilo-estado', hilo: 'a', estado: 'te-espera' }, { tipo: 'hilo-estado', hilo: 'b', estado: 'hecho' },
       { tipo: 'decision', id: 'd', pregunta: '¿?', opciones: [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }], recomendada: 0, por: { tipo: 'coordinadora' } },
       { tipo: 'uso', hilo: 'a', entrada: 10, salida: 5, coste: 0.25 },

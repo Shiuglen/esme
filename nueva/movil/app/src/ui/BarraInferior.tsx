@@ -22,15 +22,14 @@ export function BarraInferior({ activa, alElegir, cuentas }: { activa: Pestana; 
         {PESTANAS.map(({ id, titulo, icono: Icono }) => {
           const sel = id === activa;
           const n = cuentas[id];
-          const llamativo = id === "te-necesita" && n > 0;
           return (
             <Pressable key={id} onPress={() => alElegir(id)} accessibilityRole="tab" accessibilityState={{ selected: sel }}
               accessibilityLabel={n > 0 ? `${titulo}, ${n}` : titulo} style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 2 }}>
               <View>
-                <Icono size={24} color={llamativo ? t.vivo : sel ? t.texto : t.tenue} strokeWidth={sel ? 2.5 : 2} />
+                <Icono size={24} color={sel ? t.texto : t.tenue} strokeWidth={sel ? 2.5 : 2} />
                 {n > 0 ? (
-                  <View style={{ position: "absolute", top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: llamativo ? t.vivo : t.superficie2 }}>
-                    <Texto style={{ fontSize: 11, lineHeight: 14, color: llamativo ? t.sobreVivo : t.suave }} negrita maxFontSizeMultiplier={1.2}>{n}</Texto>
+                  <View style={{ position: "absolute", top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: t.texto }}>
+                    <Texto style={{ fontSize: 11, lineHeight: 14, color: t.fondo }} negrita maxFontSizeMultiplier={1.2}>{n}</Texto>
                   </View>
                 ) : null}
               </View>

@@ -1,5 +1,5 @@
-// Las seis plantillas de casa de la v1, APARCADAS el 9-nov-2026 (docs/APARCADO.md). operador: «no quiero que cuando entres ya
-// hayan templates tontas ahí ya que eso se sube a la tienda que haremos mejor». La app ya no las importa ni las enseña:
+// Las seis plantillas de casa de la v1, aparcadas para ofrecerse desde la Tienda en lugar de venir preinstaladas.
+// La app ya no las importa ni las enseña:
 // solo trae la base de Esme (`plantillas-casa.ts`). Se guardan aquí, validadas por las pruebas y por el kit
 // (scripts/validar-plantillas-kit.mjs), como punto de partida para las oficiales de la Tienda y para el laboratorio.
 import type { PlantillaCasa } from './plantillas-casa'

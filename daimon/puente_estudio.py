@@ -4,7 +4,7 @@ Conecta los motores `daimon.suenio` v3 (`reescalar_homeostatico_shy`) y `daimon.
 (`GobernanzaRutas`, `PRIORIDAD_NIVEL`, `redactar_secretos`) sobre una carpeta aislada (`--ruta-datos`).
 
 INVARIANTES DUROS DE SEGURIDAD:
-- Bloqueo fail-closed inmediato de cualquier ruta que apunte o resuelva hacia `/home/usuario/esme/data/mente_v2`,
+- Bloqueo fail-closed inmediato de cualquier ruta que apunte o resuelva hacia la mente local (`ESME_DATA_DIR` / `~/esme/data/mente_v2`),
   `~/.config/Esme/mente` (incluso con `HOME` manipulado), `~/rea`, `~/.ssh`, `.claude`, `.docker`,
   `claves.env`, rutas del sistema, traversal (`..`) o enlaces simbólicos.
 - Lectura segura sin TOCTOU con `O_RDONLY | O_NOFOLLOW` + verificación de ancestros sin symlinks +
@@ -225,8 +225,9 @@ def _homes_usuario() -> tuple[Path, ...]:
 
 
 def _rutas_prohibidas_absolutas() -> tuple[Path, ...]:
+    esme_data_dir = Path(os.environ.get("ESME_DATA_DIR") or (Path.home() / "esme" / "data" / "mente_v2"))
     candidatas: list[Path] = [
-        Path("/home/usuario/esme/data/mente_v2"),
+        esme_data_dir,
         Path("/etc"),
         Path("/proc"),
         Path("/sys"),
@@ -238,6 +239,7 @@ def _rutas_prohibidas_absolutas() -> tuple[Path, ...]:
     ]
     for home in _homes_usuario():
         candidatas.extend([
+            home / "esme" / "data" / "mente_v2",
             home / "Daimon" / "data" / "mente_v2",
             home / ".config" / "Esme" / "mente",
             home / "rea",
@@ -260,11 +262,15 @@ def _raices_demasiado_amplias() -> tuple[Path, ...]:
         Path("/var"),
         Path("/var/tmp"),
         Path("/usr"),
-        Path("/home/usuario/esme"),
-        Path("/home/usuario/esme/data"),
     ]
     for home in _homes_usuario():
-        candidatas.extend([home, home / "Daimon", home / "Daimon" / "data"])
+        candidatas.extend([
+            home,
+            home / "esme",
+            home / "esme" / "data",
+            home / "Daimon",
+            home / "Daimon" / "data",
+        ])
     unicas = sorted({os.path.normpath(str(p)) for p in candidatas})
     return tuple(Path(p) for p in unicas)
 

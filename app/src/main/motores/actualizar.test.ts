@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compararVersiones, ordenDeActualizacion, paqueteDeRuta, semverDe } from './actualizar'
 
-describe('versiones de los agentes (idea de MonoCode y Deska)', () => {
+describe('versiones de los agentes (idea de MonoCode)', () => {
   it('saca la versión de lo que imprime cada agente', () => {
     expect(semverDe('opencode v2.0.22')).toBe('2.0.22')
     expect(semverDe('3.0.67\n')).toBe('3.0.67')

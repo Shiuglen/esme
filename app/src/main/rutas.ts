@@ -1,7 +1,7 @@
-// Dónde vive cada cosa de Esme. En desarrollo, todo como siempre (~/Daimon, su .venv y su mente). Instalada, el cerebro
+// Dónde vive cada cosa de Esme. En desarrollo, todo en el repositorio local (~/esme, su .venv y su mente). Instalada, el cerebro
 // viaja dentro de la app (resources/cerebro: un Python autónomo y sus paquetes aparte) y la memoria vive en la carpeta de
 // datos del sistema. DAIMON_ROOT y DAIMON_HOME mandan si los pones. Ver docs/superpowers/specs/2026-10-18-versiones.md.
-// Esme Dev (spec 2026-10-31-esme-dev-y-faro) nunca toca la mente de verdad: desde el código usa ~/Daimon/data/mente_dev
+// Esme Dev (spec 2026-10-31-esme-dev-y-faro) nunca toca la mente de verdad: desde el código usa ~/esme/data/mente_dev
 // e instalada la de su propia carpeta de datos; DAIMON_HOME (que apunta a la de verdad) no la mueve, ESME_DEV_HOME sí.
 import { join, resolve } from 'node:path'
 import { EDICIONES, type Edicion } from './edicion'
@@ -13,7 +13,7 @@ export function rutasDe(o: { empaquetada: boolean; plataforma: NodeJS.Platform; 
   const dev = o.edicion === 'esme-dev'
   const menteElegida = dev ? o.env.ESME_DEV_HOME : o.env.DAIMON_HOME
   if (!o.empaquetada || o.env.DAIMON_ROOT) {
-    const raiz = resolve(o.env.DAIMON_ROOT ?? join(o.home, 'Daimon'))
+    const raiz = resolve(o.env.DAIMON_ROOT ?? join(o.home, 'esme'))
     return {
       python: win ? join(raiz, '.venv', 'Scripts', 'python.exe') : join(raiz, '.venv', 'bin', 'python3'),
       extraPython: null,

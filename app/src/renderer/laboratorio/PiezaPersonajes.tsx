@@ -1,6 +1,6 @@
 // La comparación de los cuatro candidatos a personaje de Esme (?pieza=personajes): cada forma (gota, luz, trazo,
 // partículas) con los cuatro gestos del contrato (quieta, respira, asoma, celebra). Para ver en claro y en oscuro
-// (&tema=dia) y con «menos movimiento» (se emula al capturar). La elección la hace operador; esto solo las pone al lado.
+// (&tema=dia) y con «menos movimiento» (se emula al capturar). La elección la hace el usuario; esto solo las pone al lado.
 import { useEffect, useState } from 'react'
 import { PIEL_BASE } from '../tinta/piel'
 import { vestirApp } from '../tinta/vestir'

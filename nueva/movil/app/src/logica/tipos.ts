@@ -10,6 +10,8 @@ export type Paso = {
   readonly titulo: string;
   /** Lo que ves al abrir el paso (la orden, el resultado…). */
   readonly detalle?: string;
+  /** Lo que contestó la herramienta, tal cual (suele venir en inglés): se enseña plegado y marcado como texto original. */
+  readonly salida?: string;
   readonly estado: EstadoPaso;
   readonly en: number;
 };
@@ -27,6 +29,8 @@ export type Aprobacion = {
   /** La orden o la ruta tal cual, para quien quiera verla. */
   readonly literal?: string;
   readonly usaRed: boolean;
+  /** Sin copia de seguridad: actúa directo en el ordenador. */
+  readonly riesgoAlto: boolean;
   readonly vence: number;
   readonly en: number;
 };

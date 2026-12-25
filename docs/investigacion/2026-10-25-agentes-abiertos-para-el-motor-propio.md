@@ -1,13 +1,13 @@
 # Agentes de código abiertos: qué absorber para el motor propio de Esme
 
-> 25 oct 2026. Investigación para `app/src/main/motor-propio/` (rama `prueba0-fase1`). Se absorben **prácticas y diseño**,
+> 25 oct 2026. Investigación para `app/src/main/motor-propio/` (rama `main`). Se absorben **prácticas y diseño**,
 > no código: ningún fragmento de los proyectos analizados se ha copiado ni se debe copiar (ver «Licencias»).
 
 ## Método y límites
 
 - Clones superficiales (`git clone --depth 1`, hooks desactivados) en una carpeta temporal propia, **análisis estático
   con lectura y grep**; no se ejecutó nada de lo descargado, no hubo instalación de dependencias. Los clones se han
-  borrado al terminar. No se usó REA: el código era legible y bastó con leerlo.
+  borrado al terminar.
 - Estado analizado (HEAD de cada repo el 25 oct 2026): opencode `450e7b9` (rama `dev`), gemini-cli `cd1b45c`,
   qwen-code `b3ab3ec`, cline `9beea03`, goose `2b17adc`, codex `970111f`, aider `5dc9490`, además de crush `9ab41e3`,
   SWE-agent `3ea751c` y Roo-Code `b867ec9` (último commit mayo 2026: parece parado).
@@ -498,6 +498,6 @@ analizados lo hace, normalmente porque aprovecha el Taller (varios modelos, rele
 - SWE-agent: https://github.com/SWE-agent/SWE-agent — `tools/windowed_edit_replace/bin/edit`
 - Crush (solo ideas): https://github.com/charmbracelet/crush — `internal/agent/tools/{edit.md,edit_whitespace.go}`
 - Roo Code: https://github.com/RooCodeInc/Roo-Code — `src/core/tools/{ToolRepetitionDetector.ts,ReadCommandOutputTool.ts}`
-- AI SDK 7 (verificado en local): `~/Daimon/app/node_modules/ai/dist/index.d.ts` (`PrepareStepResult`, `repairToolCall`, `stopWhen`)
-- Repo de Esme (leído): `~/Daimon/docs/superpowers/specs/2026-10-25-esme-motor-propio-design.md`,
-  `~/Daimon/app/src/main/motor-propio/{herramientas.ts,sesion.ts}`
+- AI SDK 7 (verificado en local): `app/node_modules/ai/dist/index.d.ts` (`PrepareStepResult`, `repairToolCall`, `stopWhen`)
+- Repo de Esme (leído): `docs/superpowers/specs/2026-10-25-esme-motor-propio-design.md`,
+  `app/src/main/motor-propio/{herramientas.ts,sesion.ts}`

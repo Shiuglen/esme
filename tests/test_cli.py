@@ -16,9 +16,9 @@ def test_sueño_cli(tmp_path):
     (home / "config.json").write_text('{"encoder": "hash:32"}', encoding="utf-8")
     from daimon.home import Home
     h = Home(home)
-    h.add([Event("id1", "Usuario revisa la Prueba 0 con Laya", "t", "note", "2026-10-01T10:00:00Z", 0.8),
-           Event("id2", "Usuario revisa la Prueba 0 con Laya otra vez", "t", "user_msg", "2026-10-02T10:00:00Z", 0.8),
-           Event("id3", "Usuario revisa la Prueba 0 con Laya bien", "t", "note", "2026-10-03T10:00:00Z", 0.8)])
+    h.add([Event("id1", "Elena revisa la Prueba 0 con Laya", "t", "note", "2026-10-01T10:00:00Z", 0.8),
+           Event("id2", "Elena revisa la Prueba 0 con Laya otra vez", "t", "user_msg", "2026-10-02T10:00:00Z", 0.8),
+           Event("id3", "Elena revisa la Prueba 0 con Laya bien", "t", "note", "2026-10-03T10:00:00Z", 0.8)])
     import io, contextlib
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

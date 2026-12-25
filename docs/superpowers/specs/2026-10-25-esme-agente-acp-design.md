@@ -1,9 +1,7 @@
-# Esme como agente ACP — diseño (pendiente de tu aprobación)
+# Esme como agente ACP — diseño
 
-> 25 oct 2026, de noche. Capacidad #2 del mapa (`docs/investigacion/2026-10-25-capacidades-mineadas.md`), mineada de
-> `opencode-sdk` y `agent-grok`: **Esme en todas partes**. Escrito mientras dormías; **no se ha expuesto nada**: esto es
-> una puerta hacia fuera (otros programas pondrían trabajo en el Taller, que ejecuta código) y la decides tú.
-> Lo único construido es la Fase 0, pura y sin red.
+> 25 oct 2026. Diseño para exponer Esme como agente ACP desde editores externos (Zed, JetBrains, Neovim…), reutilizando
+> la puerta segura del Taller con aprobación explícita en la app. La Fase 0 (traducción pura, sin red) está implementada.
 
 ## Qué es y para qué
 
@@ -16,7 +14,7 @@ el consejo antes de aplicar, el relevo entre motores—. Ningún editor tiene ho
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Puerta MCP | `daimon/gate.py` | memoria (`recall`, `remember`, `feedback`), navegador y REA para otras IAs |
+| Puerta MCP | `daimon/gate.py` | memoria (`recall`, `remember`, `feedback`, `sesion`) y navegador para otras IAs |
 | Agent Card (A2A) | `daimon/agent_card.py` → `/.well-known/agent-card.json` | pública, solo capacidades: cómo otro agente descubre a Esme |
 | Puerta del Taller | `daimon/taller_cola.py` + rutas en `daimon/server.py` | `POST /taller/encargo` encola; **nunca crea una tarea**; tú apruebas en la app; 24 h de vida; 5 por hora; lo aceptado corre con acceso limitado y **sin credenciales** |
 | Guardián del cerebro | `daimon/server.py` | solo loopback (127.0.0.1:47321); en cada petición, **token** Bearer + **Origin** y **host** permitidos (401/403 si no) |

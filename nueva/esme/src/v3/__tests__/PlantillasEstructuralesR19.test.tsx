@@ -352,8 +352,8 @@ describe("Ronda 19–20 — VistaPlantillaActiva + Superación Recursiva en vivo
     expect(within(inspector).getByTestId("capa-activa-plantilla")).toBeTruthy();
     expect(within(inspector).getByTestId("capa-activa-empresa")).toBeTruthy();
 
-    const deska = obtenerPlantilla("mesa-operativa");
-    rerender(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.prisma} plantillaActiva={deska} />);
+    const mesaOperativa = obtenerPlantilla("mesa-operativa");
+    rerender(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.prisma} plantillaActiva={mesaOperativa} />);
     expect(screen.getByTestId("vista-plantilla-activa").getAttribute("data-disposicion")).toBe("mesa-operativa");
     expect(screen.getByTestId("disposicion-mesa-operativa")).toBeTruthy();
   });

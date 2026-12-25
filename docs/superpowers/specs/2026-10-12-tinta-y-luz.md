@@ -6,8 +6,7 @@
 > - El clima es el estado mental, con estaciones y tinta que siente.
 > - El ser nace de ti, cada usuario tiene su sello y su propio sol, y habrá tipografía propia.
 >
-> **Respaldo del FYP (12-oct):** lo analógico (grabado, trama de puntos, tinta electrónica, pixel art) vence a lo brillante.
-> Ver `docs/investigacion/fyp-2026-10-12-biblioteca.md`.
+> **Principio visual:** lo analógico y sobrio (papel, tinta, grabado, trama fina) vence a lo brillante y genérico.
 > **Sustituye a:** el cristal con malla de gradiente (una tendencia, no una identidad).
 
 ## 1. La idea: una epistemología visual

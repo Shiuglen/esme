@@ -17,7 +17,7 @@ if [[ -n "${SSHPASS:-}" ]]; then
 fi
 
 HOST="10.0.0.20"
-USUARIO="ice"
+USUARIO="ops"
 PUERTO_SSH="22"
 PUERTO_ESME="3840"
 DIR_REMOTO="/opt/esme-faro"
@@ -28,7 +28,7 @@ uso() {
   cat <<'EOF'
 Uso: desplegar-faro-133.sh [opciones]
   --host <ip-o-host>      Host remoto destino (defecto: 10.0.0.20)
-  --usuario <usuario>     Usuario SSH remoto (defecto: ice)
+  --usuario <usuario>     Usuario SSH remoto (defecto: ops)
   --puerto-ssh <puerto>   Puerto SSH remoto (defecto: 22)
   --puerto-esme <puerto>  Puerto HTTP local de Esme en el servidor (defecto: 3840, solo 127.0.0.1)
   --dir-remoto <ruta>     Carpeta de despliegue remoto (defecto: /opt/esme-faro)

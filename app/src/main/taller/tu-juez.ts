@@ -46,7 +46,7 @@ export type Acuerdo = {
 
 /** Por debajo de esto, una tasa alta es suerte: 5 de 5 no dice nada. */
 export const MIN_JUZGADAS = 20
-/** El listón de operador: que coincida contigo en 85 de cada 100. En enteros, para que 17 de 20 no caiga por un redondeo. */
+/** El listón de calidad: que coincida contigo en 85 de cada 100. En enteros, para que 17 de 20 no caiga por un redondeo. */
 export const ACIERTOS_POR_CIEN = 85
 
 /** Las muestras del libro: UNA por resultado (una tarea en un turno), con tu última palabra sobre él. Un resultado que

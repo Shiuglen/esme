@@ -1,7 +1,7 @@
 // El banco en disco: preparar la copia de una tarea y examinarla. Solo LEE el repo de donde salen las tareas (`git archive`
-// y `git show`): nunca toca su árbol de trabajo, así que puede ser el `~/Daimon` de operador o un clon aparte.
+// y `git show`): nunca toca su árbol de trabajo, así que puede ser el `~/esme` local o un clon aparte.
 //
-// La copia es la base de la tarea (el padre del commit de operador) con las pruebas de ese commit ya puestas, hecha repositorio
+// La copia es la base de la tarea (el padre del commit original) con las pruebas de ese commit ya puestas, hecha repositorio
 // propio con un commit «base»: así se ve lo que cambió la IA y el Taller puede trabajar en ella como en cualquier carpeta.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -48,7 +48,7 @@ async function git(repo: string, args: string[]): Promise<Buffer> {
   return s.out
 }
 
-/** Las pruebas tal como las escribió el commit de operador: el examen de verdad. */
+/** Las pruebas tal como las escribió el commit original: el examen de verdad. */
 const pruebaReal = (e: Entorno, t: TareaBanco, ruta: string): Promise<Buffer> => git(e.repo, ['show', `${t.commit}:${ruta}`])
 
 /** Deja en `dir` la tarea lista para trabajar: la base, sus pruebas, sus dependencias enlazadas y un commit «base». */
@@ -92,17 +92,17 @@ export async function examinar(e: Entorno, t: TareaBanco, dir: string): Promise<
   return { veredicto: veredictoDe(t, estados, tocoPruebas), estados, ms: Date.now() - inicio, ...(error ? { error } : {}) }
 }
 
-/** Pone en la copia lo que hizo operador (sin sus pruebas, que ya están): para comprobar que el examen se puede aprobar. */
+/** Pone en la copia la solución original (sin sus pruebas, que ya están): para comprobar que el examen se puede aprobar. */
 export async function aplicarOro(e: Entorno, t: TareaBanco, dir: string): Promise<void> {
   const fuera = t.pruebas.map((p) => `:(exclude)${p}`)
   const parche = await git(e.repo, ['diff', '--binary', `${t.commit}^`, t.commit, '--', ...RAICES[t.lenguaje], ...fuera])
   const s = await correr('git', ['-C', dir, 'apply', '--whitespace=nowarn', '-'], { input: parche })
-  if (s.codigo !== 0) throw new Error(`no se pudo poner lo de operador: ${s.err.trim()}`)
+  if (s.codigo !== 0) throw new Error(`no se pudo aplicar la solución de referencia: ${s.err.trim()}`)
 }
 
 export type Oro = { id: string; ok: boolean; motivo?: string; base: Veredicto; oro: Veredicto[]; ms: number }
 
-/** La prueba de que una tarea es un examen justo: en la base sus pruebas nuevas fallan, y con lo que hizo operador pasan todas,
+/** La prueba de que una tarea es un examen justo: en la base sus pruebas nuevas fallan, y con la solución de referencia pasan todas,
  *  dos veces seguidas y con el mismo resultado (una prueba que unas veces pasa y otras no, no sirve de vara). */
 export async function validarOro(e: Entorno, t: TareaBanco, dir: string): Promise<Oro> {
   const inicio = Date.now()
@@ -112,7 +112,7 @@ export async function validarOro(e: Entorno, t: TareaBanco, dir: string): Promis
   const a = await examinar(e, t, dir), b = await examinar(e, t, dir)
   const igual = JSON.stringify(a.estados) === JSON.stringify(b.estados)
   const motivo = base.veredicto.f2p.pasan > 0 ? `en la base ya pasan ${base.veredicto.f2p.pasan} de las que deberían fallar`
-    : !a.veredicto.pasa ? `con lo de operador no pasa${a.error ? `: ${a.error}` : ` (${a.veredicto.todas.pasan} de ${a.veredicto.todas.de})`}`
-    : !igual || !b.veredicto.pasa ? 'dos corridas con lo de operador no dan lo mismo' : undefined
+    : !a.veredicto.pasa ? `con la solución de referencia no pasa${a.error ? `: ${a.error}` : ` (${a.veredicto.todas.pasan} de ${a.veredicto.todas.de})`}`
+    : !igual || !b.veredicto.pasa ? 'dos corridas con la solución de referencia no dan lo mismo' : undefined
   return { id: t.id, ok: !motivo, ...(motivo ? { motivo } : {}), base: base.veredicto, oro: [a.veredicto, b.veredicto], ms: Date.now() - inicio }
 }

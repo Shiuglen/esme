@@ -2,7 +2,8 @@
   "name": "daimon-app",
   "version": "0.2.1",
   "private": true,
-  "description": "Daimon — trabajas dentro de tu mente",
+  "license": "MIT",
+  "description": "Esme — Local-first AI desktop workspace with a persistent shared mind",
   "main": "out/main/index.js",
   "desktopName": "esme.desktop",
   "type": "module",
@@ -103,9 +104,15 @@
     "esbuild@0.28.2": true
   },
   "author": {
-    "name": "Esme",
-    "email": "esme@users.noreply.github.com"
+    "name": "Shiuglen",
+    "url": "https://github.com/Shiuglen"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Shiuglen/esme.git",
+    "directory": "app"
+  },
+  "bugs": "https://github.com/Shiuglen/esme/issues",
   "homepage": "https://github.com/Shiuglen/esme",
   "engines": {
     "node": ">=22.22.2"

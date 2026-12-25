@@ -46,7 +46,7 @@ describe('la columna del equipo', () => {
   it('se aparta en el Taller, que ya enseña sus motores', () => {
     expect(conEquipo('__tarea')).toBe(false)
   })
-  // P0-1 (operador, 9-nov): Inicio es la caja en el centro y la conversación se lee en el centro; el proveedor va junto a la caja
+  // Inicio es la caja en el centro y la conversación se lee en el centro; el proveedor va junto a la caja
   it('se aparta en Inicio y en la conversación abierta, que necesitan el centro', () => {
     expect(conEquipo('hoy')).toBe(false)
     expect(conEquipo('__doc')).toBe(false)

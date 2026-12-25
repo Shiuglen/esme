@@ -27,7 +27,7 @@
 10 ficheros de prueba y 76 pruebas con una web y una IA falsas: las citas inventadas se caen; las literales, con comillas tipográficas o partidas, pasan; el recibo en cada caso; recomprobar con una página cambiada y otra muerta; el esfuerzo; el contraste que no se hace con el mismo proveedor; la jaula de red con sus redirecciones. Mutantes en la normalización, la comprobación y la regla de red.
 
 ## Qué falta
-- Sin probar con una búsqueda real ni con una IA real: desde la nube no hay claves ni webs. Lo primero que hay que hacer en el PC de operador es una investigación de verdad.
+- Sin probar con una búsqueda real ni con una IA real en un entorno con acceso a red y claves activas.
 - La jaula de red mira el nombre escrito, no resuelve DNS: un dominio público que apunte a una IP privada pasaría.
 - PDF y páginas que solo pintan con JavaScript no se leen.
 - La interfaz (la pinta otro hilo).

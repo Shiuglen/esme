@@ -30,7 +30,7 @@ cd "$RAIZ"
 # ── El commit no se traga el trabajo de otro ────────────────────────────────────────────────────────
 # El 20-oct un `git add -A` se llevó 209 líneas del trabajo a medias de otro agente (Paleta.tsx)
 # dentro de un commit que no era suyo. Nada se perdió, pero la atribución se falseó: el commit
-# decía «anotado en la fuente de verdad» y，里面 había trabajo de otro.
+# decía «anotado en la fuente de verdad» y dentro había trabajo de otro.
 #
 # Por eso `commit` **no** usa `add -A`: sólo sube las rutas que le digas, y si hay cambios sin
 # subir de OTRO (el árbol tiene algo modificado que no es tuyo), se niega a commitear. La regla

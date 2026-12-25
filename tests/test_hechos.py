@@ -313,7 +313,8 @@ def test_lo_de_la_carpeta_de_arriba_vale_en_la_de_abajo(tmp_path):
 
 
 # ── Por la puerta: remember con tema, y lo que escribe una IA entra con la confianza de una IA ──────
-def test_recuerda_con_tema_apunta_el_hecho_y_dice_que_sustituyo(tmp_path):
+def test_recuerda_con_tema_apunta_el_hecho_y_dice_que_sustituyo(tmp_path, monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     from daimon.gate import _en_palabras, recuerda
     h = _home(tmp_path)
     a = recuerda(h, "La rama principal es main", tema="rama principal")
@@ -323,7 +324,7 @@ def test_recuerda_con_tema_apunta_el_hecho_y_dice_que_sustituyo(tmp_path):
     assert "sustituye" in _en_palabras(b) and "La rama principal es main" in _en_palabras(b)
     assert "hecho" not in recuerda(h, "un apunte suelto sin más")                 # una nota no es un hecho
     assert recuerda(h, "prefiero el modo oscuro", kind="preferencia")["hecho"]["estado"] == "nuevo"
-    assert recuerda(h, "notas de ProyectoPrivado", tema="x")["id"].startswith("rechazado")
+    assert recuerda(h, "notas de ProjectOmega", tema="x")["id"].startswith("rechazado")
 
 
 def test_la_casilla_tambien_pasa_por_el_sistema_inmune(tmp_path):

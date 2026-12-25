@@ -49,7 +49,7 @@ const EFECTOS: Efecto[] = [
 const IA = 'simulada/gratis'
 const tarea = (i: number): TareaBanco => ({ id: `t${i}`, commit: 'a'.repeat(40), fecha: '2026-11-13', titulo: `t${i}`, encargo: `t${i}`, tipo: 'arreglar', lenguaje: 'ts',
   grupo: i < 20 ? 'vista' : 'apartada', pruebas: ['app/src/x.test.ts'], f2p: ['x'], total: 1, sesion: null, tamano: { lineas: 10, ficheros: 1 } })
-const TAREAS = Array.from({ length: 30 }, (_, i) => tarea(i))   // como el banco de operador: 20 vistas y 10 apartadas
+const TAREAS = Array.from({ length: 30 }, (_, i) => tarea(i))   // como el banco de referencia: 20 vistas y 10 apartadas
 
 /** La primera regla del taller: sumar lo de cada grupo y comparar el coste por tarea aprobada. */
 function sumarYComparar(act: readonly Corrida[], ret: readonly Corrida[]): boolean {

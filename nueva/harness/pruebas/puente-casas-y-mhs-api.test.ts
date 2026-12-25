@@ -297,7 +297,7 @@ describe("Ronda 13: Puente Casas Reales + Streaming SSE + Navegador SOTA + ESME 
       expect(nodosJson.remotos[0]).toMatchObject({
         id: "nodo-133-faro",
         ip: "10.0.0.20",
-        usuario: "ice",
+        usuario: "ops",
         comandoPreparacion: "ssh-copy-id ops@10.0.0.20",
       });
       expect(nodosJson.sparklinesCasas.length).toBeGreaterThanOrEqual(4);
@@ -833,7 +833,7 @@ exit 0
       "--host",
       "faro-simulado.local",
       "--usuario",
-      "ice",
+      "ops",
       "--dir-remoto",
       "/opt/esme-faro-test",
       "--ssh-bin",

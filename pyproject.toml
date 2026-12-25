@@ -7,7 +7,30 @@ description = "Esme: la memoria viva de un sistema cognitivo local. Cualquier IA
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Shiuglen" }]
 requires-python = ">=3.12"
+keywords = [
+  "ai",
+  "memory",
+  "mcp",
+  "model-context-protocol",
+  "local-first",
+  "agents",
+  "llm",
+  "knowledge-graph",
+  "sqlite",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
 # Lo mínimo para que la mente funcione: el servidor, la puerta MCP y la Lente (ONNX).
 # «uvicorn» y «starlette» se usan y estaban llegando sólo por casualidad: declarados.
 dependencies = [
@@ -32,12 +55,15 @@ Homepage = "https://github.com/Shiuglen/esme"
 Documentation = "https://github.com/Shiuglen/esme#readme"
 Repository = "https://github.com/Shiuglen/esme"
 Issues = "https://github.com/Shiuglen/esme/issues"
+Discussions = "https://github.com/Shiuglen/esme/discussions"
+Changelog = "https://github.com/Shiuglen/esme/blob/main/CHANGELOG.md"
+Sponsor = "https://github.com/sponsors/Shiuglen"
 
 [project.scripts]
 daimon = "daimon.cli:main"
 
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

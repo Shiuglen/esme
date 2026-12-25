@@ -95,8 +95,8 @@ export type EstadoCuenta =
   | { estado: 'sin-cuota'; motivo: string }
   | { estado: 'no-arranca'; motivo: string }
 
-/** La prueba de cuenta (el `probe()` que Deska hace por instancia): abre el motor, una sesión en una carpeta vacía y una
- *  pregunta mínima. Hay que preguntar: algún motor (el adaptador de Claude) abre la sesión sin cuenta y solo falla al
+/** Prueba de cuenta de un motor: abre el binario, una sesión en una carpeta vacía y una pregunta mínima.
+ *  Hay que preguntar: algún motor (el adaptador de Claude) abre la sesión sin cuenta y solo falla al
  *  responder. Gasta lo mínimo de su cuota (una palabra), así que se lanza a mano, no sola. Según dónde y cómo falle:
  *  lista · pide entrar (con sus métodos) · sin cuota · no arranca. */
 export async function probarCuenta(o: Pick<Opciones, 'comando' | 'args' | 'cwd' | 'env' | 'lanzar' | 'permitidas'> & { entrarCon?: string }, plazoMs = 60_000): Promise<EstadoCuenta> {

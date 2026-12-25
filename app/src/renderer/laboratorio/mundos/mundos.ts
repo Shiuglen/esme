@@ -1,4 +1,4 @@
-// Las cuatro direcciones visuales (docs/superpowers/specs/2026-10-25-esme-cuatro-mundos.md), como pieles: solo datos.
+// Las cuatro direcciones visuales, como pieles: solo datos.
 // Cada una trae sus colores de día y de noche (roles, los mismos para las cuatro), sus tres letras, su forma, su carácter
 // de movimiento y su escena (lo que hay detrás o alrededor de la ventana). Cambiar de mundo es cambiar este documento.
 import { contraste } from '../noctiluca/tokens'

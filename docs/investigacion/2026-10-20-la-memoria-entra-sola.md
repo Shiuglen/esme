@@ -1,8 +1,6 @@
 # La memoria entra sola: `sesion` y el protocolo (2026-10-20)
 
-> **Encargo del creador**: «con sesión dices? sigue tú en loop y decide a lo mejor, ya que
-> tenemos que ser los mejores y siempre disponer en todos los sentidos de lo más nuevo».
-> **Decisión**: la memoria se pone **sin proxy**, con **una llamada al empezar la sesión** y un
+> **Decisión:** la memoria entra **sin proxy**, con **una llamada al empezar la sesión** (`sesion`) y un
 > **protocolo declarado** que el propio servidor MCP enseña a cada agente.
 
 ---

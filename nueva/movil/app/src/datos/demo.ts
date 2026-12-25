@@ -9,7 +9,23 @@ type Grabada = {
   id: string; etiqueta: string; haceMs: number; resumen: ResumenTarea; eventos: EventoMovil[];
   diferencia?: { archivos: CambioArchivo[]; parche: string; truncado: boolean }; avisos?: string[];
 };
-const grabadas = (muestra as unknown as { tareas: Grabada[] }).tareas;
+// Las tareas grabadas del modelo falso salen todas iguales («escribí NOTA-ESME.md»). Para que la muestra sea creíble y variada se cambian el
+// nombre del fichero y las frases finales; los eventos, sus tipos y su orden siguen siendo los reales.
+const RETOQUES: Record<string, { fichero?: string; contenido: string; final: string }> = {
+  comprobada: { contenido: "Hoy: se arregló el menú móvil y se actualizó el pie de página.", final: "Anoté en NOTA-ESME.md lo que se hizo hoy en la web." },
+  "no-paso": { fichero: "PEDIDOS.md", contenido: "Pedidos de hoy: 3 por enviar, 1 pendiente de pago.", final: "Dejé los pedidos de hoy en PEDIDOS.md." },
+  "sin-comprobar": { fichero: "PENDIENTES.md", contenido: "Pendientes de la semana: llamar al proveedor y revisar el presupuesto.", final: "Escribí los pendientes de la semana en PENDIENTES.md." },
+};
+function retocar(g: Grabada): Grabada {
+  const r = RETOQUES[g.etiqueta];
+  if (!r) return g;
+  let t = JSON.stringify(g);
+  t = t.split(`Tarea: ${g.resumen.primera}`).join(r.contenido);
+  t = t.split("Listo (modelo falso): escribí NOTA-ESME.md.").join(r.final);
+  if (r.fichero) t = t.split("NOTA-ESME.md").join(r.fichero);
+  return JSON.parse(t) as Grabada;
+}
+const grabadas = (muestra as unknown as { tareas: Grabada[] }).tareas.map(retocar);
 
 function desplazar(g: Grabada, ahora: number): { eventos: EventoMovil[]; fin: number } {
   const ultimo = Math.max(...g.eventos.map((e) => Number((e.evento as { en?: number }).en ?? 0)));

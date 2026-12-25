@@ -1,5 +1,5 @@
 // Cómo se llama en una frase la IA que hizo algo: el proveedor que la persona eligió (Claude, Gemini, OpenRouter…), nunca
-// el programa que lo mueve por debajo (Claude Code, Gemini CLI, Qwen Code). Decidido con operador el 9-nov: Esme es el
+// el programa que lo mueve por debajo (Claude Code, Gemini CLI, Qwen Code). Esme es el
 // arnés; la persona elige proveedores o suscripciones, no programas. Un agente que no es de nadie conocido sí se llama
 // por su nombre, porque eso es lo que la persona instaló.
 import { proveedorDe } from '../../main/motores/proveedor-persona'

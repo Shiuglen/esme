@@ -61,11 +61,12 @@ def test_bm25_vacio():
     assert BM25([]).search("algo", 3) == []
 
 
-def test_md_filtra_lineas_excluidas(tmp_path):
+def test_md_filtra_lineas_excluidas(tmp_path, monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     md = tmp_path / "CLAUDE.md"
-    md.write_text("Usar Laya por defecto.\nProyecto ProyectoPrivado en Next.js\nResponder en español.\n")
+    md.write_text("Usar Laya por defecto.\nProyecto ProjectOmega en Next.js\nResponder en español.\n")
     text, used = make_ctx_md([md])("cualquier cosa", 500)
-    assert "Laya" in text and "español" in text and "ProyectoPrivado" not in text
+    assert "Laya" in text and "español" in text and "ProjectOmega" not in text
 
 
 def test_ctx_none():

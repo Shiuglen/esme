@@ -1,4 +1,4 @@
-// El Taller de la plantilla (spec v1, lo que operador más insiste): la persona edita la capa de su plantilla SIN tocar código,
+// El Taller de la plantilla (spec v1): la persona edita la capa de su plantilla SIN tocar código,
 // y lo ve en vivo. Secciones (añadir, quitar, reordenar, vista y filtro), órdenes, vocabulario, equipo (nombre, rol y
 // carácter), letra/densidad/movimiento y el lienzo de partida. Cada cambio se deshace; hay «volver a la original» por
 // parte; «Hacerla mía» la bifurca; «Exportar» la saca validada. La lógica, pura, en taller-plantilla.ts. Y «crear

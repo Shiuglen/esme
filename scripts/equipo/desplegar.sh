@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Monta (o actualiza) la mente de equipo de Esme en un servidor Linux por SSH.
 #
-#   scripts/equipo/desplegar.sh ubuntu@10.0.0.10 --llave ~/.ssh/id_ed25519_esme --nombre "Esme"
+#   scripts/equipo/desplegar.sh user@198.51.100.10 --llave ~/.ssh/id_ed25519_esme --nombre "Esme"
 #
 # Qué deja en el servidor:
 #   /opt/esme-equipo          el cerebro (este repo, sólo daimon/) en un venv propio

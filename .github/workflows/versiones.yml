@@ -1,8 +1,9 @@
-# Las versiones de Esme en su propio sistema (docs/superpowers/specs/2026-10-18-versiones.md): Linux, Windows y macOS.
-# Se lanza a mano (Actions → Versiones → Run workflow) o al subir una etiqueta v*. Deja los instaladores como artefactos.
-# A mano se elige la edición (spec 2026-10-31-esme-dev-y-faro): «esme», la de todos, o «esme-dev», la cerrada del
-# creador y su equipo, que se instala junto a la normal (electron-builder.dev.yml). Una etiqueta v* es siempre «esme».
+# Las versiones de Esme para Linux, Windows y macOS.
+# Se lanza a mano (Actions → Versiones → Run workflow, desde main) o al subir una etiqueta v*.
+# Deja los instaladores como artefactos. A mano se elige la edición: «esme», la de todos, o «esme-dev»,
+# la de pruebas, que se instala junto a la normal (electron-builder.dev.yml). Una etiqueta v* es siempre «esme».
 name: Versiones
+
 on:
   workflow_dispatch:
     inputs:
@@ -13,12 +14,15 @@ on:
         default: esme
   push:
     tags: ['v*']
+
 permissions:
   contents: read
+
 env:
   EDICION: ${{ inputs.edicion || 'esme' }}
   # Cada edición sale a su carpeta (electron-builder.dev.yml): así nunca se firman juntas.
   SALIDA: ${{ inputs.edicion == 'esme-dev' && 'dist-dev' || 'dist' }}
+
 jobs:
   version:
     strategy:
@@ -29,11 +33,16 @@ jobs:
           - { os: windows-latest, sistema: win-x64, objetivo: --win --x64 }
           - { os: macos-latest, sistema: mac-arm64, objetivo: --mac --arm64 }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: astral-sh/setup-uv@v6
@@ -43,10 +52,11 @@ jobs:
       - name: La versión de Esme Dev
         if: env.EDICION == 'esme-dev'
         shell: bash
-        run: npm pkg set version="$(node -p "require('./package.json').version.split('-')[0]")-dev.$(date -u +%Y%m%d).${{ github.run_number }}"
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: npm pkg set version="$(node -p "require('./package.json').version.split('-')[0]")-dev.$(date -u +%Y%m%d).${RUN_NUMBER}"
       - name: El cerebro de este sistema
         run: node scripts/preparar-cerebro.mjs ${{ matrix.sistema }}
-        env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
       - run: npx electron-vite build
       # En macOS, antes de firmar: que la regla de electron-builder.yml deja firmar exactamente el código del cerebro
       # (ni un Mach-O menos, ni un dato de más). Si se equivoca, se para aquí y no en la notarización.

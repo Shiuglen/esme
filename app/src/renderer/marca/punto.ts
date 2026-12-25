@@ -1,4 +1,4 @@
-// El Punto (docs/investigacion/vision-2026-10-18/08-marca.md, sistema A): Esme es el punto final de tu mente. Un disco
+// El Punto (sistema visual A): Esme es el punto final de tu mente. Un disco
 // dibujado en trama de imprenta (semitono con la rejilla a 45°, el ángulo del negro en offset): la luz de una esfera
 // iluminada desde arriba a la izquierda, sólida donde da la luz y deshecha en puntos hacia el borde. Sin degradados, ni
 // brillo, ni cristal: puntos de tinta. Lógica pura; PuntoVista solo la dibuja.

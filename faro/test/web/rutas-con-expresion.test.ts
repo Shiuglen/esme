@@ -50,18 +50,18 @@ describe('enlazar y quitar una cuenta: solo google, apple y github', () => {
 describe('las acciones sobre una versión en el panel: solo salida, detener y retirar', () => {
   it('una ruta que se le parece no llega a la acción: la versión sigue como estaba', async () => {
     const f = montar()
-    crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador')
-    const operador = f.navegador()
-    await operador.entrarConCodigo(f, 'usuario@ejemplo.com') // el creador, en modo seguro
+    crearCreador(f.ctx, 'eva@example.com', 'Eva')
+    const eva = f.navegador()
+    await eva.entrarConCodigo(f, 'eva@example.com') // el creador, en modo seguro
     ejecutar(f.ctx.db, `insert into versiones (id, producto, canal, version, serie, manifiesto, firma, estado, porcentaje, autor, creada_en)
       values ('v_prueba', 'esme', 'estable', '0.2.0', 1, '{}', 'x', 'completa', 100, 'llave:a_x', ?)`, f.ahora)
     const estado = () => uno<{ estado: string }>(f.ctx.db, "select estado from versiones where id = 'v_prueba'")!.estado
     for (const ruta of ['salidax', 'salida/x', 'detenerx', 'xretirar'].map((a) => `/panel/versiones/v_prueba/${a}`)) {
-      expect((await operador.formulario(ruta, { porcentaje: '50' })).status, ruta).toBe(404)
+      expect((await eva.formulario(ruta, { porcentaje: '50' })).status, ruta).toBe(404)
     }
     expect(estado()).toBe('completa')
     // La de verdad, con la misma sesión, sí llega.
-    expect((await operador.formulario('/panel/versiones/v_prueba/detener', {})).headers.get('location')).toBe('/panel/versiones?aviso=cambiado')
+    expect((await eva.formulario('/panel/versiones/v_prueba/detener', {})).headers.get('location')).toBe('/panel/versiones?aviso=cambiado')
     expect(estado()).toBe('detenida')
   })
 })

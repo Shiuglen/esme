@@ -1,4 +1,4 @@
-// Los niveles de esfuerzo (operador, 13-nov: «ponle niveles de esfuerzo»): cuánto pones en un encargo, dicho en palabras de
+// Los niveles de esfuerzo: cuánto pones en un encargo, dicho en palabras de
 // persona y no de modelos. Lo que mueve cada nivel (razonamiento, modelo, intentos, memoria) está en esfuerzo/niveles.ts,
 // y esfuerzo/preparar.ts lo convierte en la configuración de la tarea. Puro: la ventana lo importa.
 import { FRASE_NIVEL, NIVELES, NOMBRE_NIVEL, nivelValido, PERFILES, type NivelEsfuerzo } from '../esfuerzo/niveles'

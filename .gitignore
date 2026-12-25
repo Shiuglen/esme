@@ -1,16 +1,33 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
-data/
-runs/
-.env
-*.memmap
-.superpowers/
+*.egg-info/
+.pytest_cache/
+
+# Node / Electron / Rust builds
 node_modules/
-app/node_modules
+app/node_modules/
+faro/node_modules/
+nueva/**/node_modules/
+nueva/**/target/
+nueva/**/dist/
+nueva/movil/app/.expo/
+nueva/esme/capturas/
 out/
 dist/
 *.tsbuildinfo
-marca/exploracion/
+
+# Local data and runs
+data/
+runs/
+*.memmap
 app/src/renderer/laboratorio/datos/
-*.egg-info/
+
+# Secrets and local agent/editor state
+.env
+.env.*
+!.env.example
+.claude/
+.superpowers/
+*.bak*

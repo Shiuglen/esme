@@ -1,5 +1,5 @@
 // La lógica del primer arranque (spec v1): puro, para probarlo sin pintar nada.
-// 9-nov: sin plantillas de serie (operador). La bienvenida ya no pregunta «¿A qué te dedicas?» ni enseña cartas de plantillas.
+// Sin plantillas de serie. La bienvenida ya no pregunta «¿A qué te dedicas?» ni enseña cartas de plantillas.
 // 14-nov: una sola escena, sin pasos ni nada que avance solo. Lo primero son TUS IAs, las que Esme encontró en este
 // ordenador, reunidas a su alrededor: la promesa («todas tus IAs, una sola mente») dicha con tus datos. Luego la tarea.
 

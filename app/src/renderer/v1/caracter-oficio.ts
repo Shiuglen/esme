@@ -1,4 +1,4 @@
-// La plantilla lo transforma todo, no solo el color (decisión de operador, 31-oct): cada oficio declara su letra (editorial,
+// La plantilla lo transforma todo, no solo el color: cada oficio declara su letra (editorial,
 // técnica o mixta), su densidad, el carácter de su movimiento (sobrio o vivo), una paleta sonora (costura: apagada si la
 // plantilla no trae sonidos propios), su vocabulario (cómo se llaman «tarea», «Hoy»… en ese oficio) y su equipo, con
 // nombre, rol y carácter. Encima va la capa del usuario (spec v1 §3b): cambia, quita (null) o añade cualquier parte sin
@@ -29,7 +29,7 @@ export type CaracterOficio = {
   equipo: Miembro[]
   personaje?: PersonajeForma   // la forma de Esme en la muesca; si la plantilla no la trae, la de casa (gota)
 }
-/** La forma de Esme por defecto (31-oct, decisión de operador: el trazo vivo). No cambiarla sin decisión de operador. */
+/** La forma de Esme por defecto: el trazo vivo. */
 export const PERSONAJE_POR_DEFECTO: PersonajeForma = 'trazo'
 export const CARACTER_ESME: CaracterOficio = { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, vocabulario: {}, equipo: [] }
 

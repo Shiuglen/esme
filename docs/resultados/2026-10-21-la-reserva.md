@@ -1,11 +1,11 @@
 # La reserva: por qué Esme se comía la memoria (2026-10-21)
 
-> Taller `taller-01`. El creador: *«mira que no se consuma tanto pq te cierras»*. Aquí está lo que
-> se consume, de dónde viene y qué se ha hecho con ello.
+> Diagnóstico y corrección de consumo de memoria en el renderer y en el cerebro ONNX: qué se
+> consumía, de dónde venía y qué cambió tras medir antes y después.
 
 ## 0. La pregunta
 
-La app se cerraba. No por un fallo: por **memoria**. En la máquina del creador el **swap estaba al
+La app se cerraba por **memoria**. En el equipo de pruebas el **swap estaba al
 100 %** (8 G de 8 G, 352 KB libres) y el equipo iba a trompicones.
 
 Antes de tocar nada, la regla del proyecto: *«se mide antes y después de cada cambio»*. La
@@ -85,8 +85,8 @@ Y no es una suposición: el propio repo lo avisa (`CLAUDE.md`): *«la ventana de
 escritorio no recibe fotogramas (Wayland)»*. La app se usa en el escritorio, con la ventana al lado
 —o tapada—, así que el caso no es raro: es el normal.
 
-La prueba está en el disco: el registro de la sesión viva pesa **12 MB** en JSONL
-(`~/.config/daimon-app/taller/taller-01.jsonl`), y el taller entero, **305 MB**.
+La prueba está en el disco: el registro de la sesión larga pesa **12 MB** en JSONL
+(`~/.config/daimon-app/taller/<id>.jsonl`), y el taller entero, **305 MB**.
 
 ## 3. El cerebro: la reserva de ONNX Runtime
 
@@ -142,7 +142,7 @@ suelta lo viejo: en un feed en vivo interesa lo último, no lo completo.
 | **La línea se aplica en lote** (`linea.ts`) | una sola copia por lote y cada evento en el sitio, con índice de herramientas: **579×** más rápido sobre el registro real |
 | **La cola del Taller tiene tres reglas** (`cola.ts`) | fotograma · **reloj de respaldo** si la ventana está oculta (250 ms) · **tope de 2.000** |
 | **El cerebro no guarda la reserva de ONNX** (`lens.py`, `home.py`) | `reserva` en la configuración de la mente, `sin-arena` por defecto: el pico de 1568 M a **719 M** |
-| **Lo que se suelta, vuelve al sistema** (`rea.py`) | tras absorber o comparar: `gc.collect()` + `malloc_trim(0)` |
+| **Lo que se suelta, vuelve al sistema** (`daimon/`) | tras operaciones pesadas de análisis: `gc.collect()` + `malloc_trim(0)` |
 | **La cola de los lectores tiene tope** (`server.py`) | 200 eventos; lo que no cabe, se suelta lo viejo |
 
 Las tres reglas de la cola y el lote salen a módulos con pruebas (`cola.test.ts`, `linea.test.ts`),

@@ -31,8 +31,8 @@ const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default'
 /** Las herramientas nativas de Claude Code con las que trabaja una tarea del Taller: ejecutar (y leer o parar lo que
  *  corre de fondo), los ficheros, entender el código, la red y cargar las herramientas de la mente. Van también los
  *  nombres de otras versiones y de Windows: el binario ignora el que no conoce.
- *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra no depende de Esme. Medido el 12-nov en el portátil
- *  de operador, con la misma versión del binario: la justa de entonces (todo menos subagentes y flujos) pesaba 19.764 fichas
+ *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra no depende de Esme. Medido localmente
+ *  con la misma versión del binario: la justa de entonces (todo menos subagentes y flujos) pesaba 19.764 fichas
  *  abierta desde el escritorio y 36.381 abierta desde dentro de otra sesión de Claude, que le deja sus variables de
  *  entorno y con ellas el binario anuncia además herramientas de claude.ai (publicar artefactos, sincronizar diseños,
  *  mandar a un proyecto). Enumerando son 15.203 y 15.445.
@@ -42,7 +42,7 @@ const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default'
  *  con nombre, nunca otra. */
 export const HERRAMIENTAS_DE_TRABAJO: string[] = GENOMA_BASE.herramientas.deTrabajo
 /** Buscar con herramienta propia. En Linux y macOS el binario busca desde `Bash` y no las ofrece: nombrarlas allí las
- *  añade, 1.562 fichas por llamada en el portátil de operador. En Windows se nombran por si el binario busca con ellas: no
+ *  añade, 1.562 fichas por llamada en la medición local. En Windows se nombran por si el binario busca con ellas: no
  *  se ha podido mirar. */
 export const BUSCAR_CON_NOMBRE: string[] = GENOMA_BASE.herramientas.buscarConNombre
 
@@ -285,7 +285,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     const modelo = config.model && config.model !== 'default' ? config.model : null
     const justa = o.herramientas ? mochilaJusta(process.platform, o.herramientas) : MOCHILA_JUSTA
     // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
-    // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
+    // la tarea acababa «lista» sin cambiar nada (medido localmente con la versión 2.1.319).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
       '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) !== 'justa' ? [] : conLista ? justa : MOCHILA_SIN_LISTA),
       ...(modelo ? ['--model', modelo] : []), ...(esfuerzoDe(config) ? ['--effort', esfuerzoDe(config)!] : []), ...(sesionId ? ['--resume', sesionId] : []),

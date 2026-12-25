@@ -46,13 +46,16 @@ async function a2a(s: ServidorPuerta, token: string, method: string, params: Rec
 /** Una petición con el Host o el Origin que yo diga (fetch no deja cambiar Host). */
 function cruda(s: ServidorPuerta, o: { ruta?: string; metodo?: string; host?: string; origen?: string; token?: string; cuerpo?: string; tipo?: string; trozos?: number }): Promise<number> {
   return new Promise((listo, falla) => {
-    const req = request({ host: '127.0.0.1', port: s.puerto, path: o.ruta ?? '/mcp', method: o.metodo ?? 'POST',
+    const metodo = o.metodo ?? 'POST'
+    const req = request({ host: '127.0.0.1', port: s.puerto, path: o.ruta ?? '/mcp', method: metodo, agent: false,
       headers: { Host: o.host ?? `127.0.0.1:${s.puerto}`, ...(o.origen ? { Origin: o.origen } : {}), ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), 'Content-Type': o.tipo ?? 'application/json' } },
     (res) => { res.resume(); listo(res.statusCode ?? 0) })
     req.on('error', (e: NodeJS.ErrnoException) => (e.code === 'ECONNRESET' || e.code === 'EPIPE' ? undefined : falla(e)))
     // a trozos y sin Content-Length: el tope se cuenta mientras llega, no por lo que se declara
     if (o.trozos) { const t = Buffer.alloc(64 * 1024, 'a'); for (let i = 0; i < o.trozos; i++) req.write(t); req.end(); return }
-    req.end(o.cuerpo ?? '{"jsonrpc":"2.0","id":1,"method":"ping"}')
+    if (o.cuerpo !== undefined) req.end(o.cuerpo)
+    else if (metodo !== 'GET' && metodo !== 'HEAD') req.end('{"jsonrpc":"2.0","id":1,"method":"ping"}')
+    else req.end()
   })
 }
 

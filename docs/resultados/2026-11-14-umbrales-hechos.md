@@ -36,7 +36,7 @@ Leído solo, esto dice: compara con la instrucción de parecido y baja el choque
 ## 2. Lo que dice una mente de verdad
 `scripts/avisos_reales.py` abre una mente solo para leer y, de las notas de una clase de procedencia, mide el parecido de cada una con la más parecida de las demás. Es lo que `hechos.py` mira al apuntar un hecho nuevo. Casi ninguna nota contradice a otra, así que la parte que pasa de un umbral es, con poco error, la de avisos que sobrarían. No enseña ni guarda ningún texto: solo parecidos.
 
-Se midió en la mente de operador (7.629 recuerdos, lente real), con las notas que escribió él (188), las de su equipo (28) y una muestra de lo importado (300 de 1.419).
+Se midió en una mente real de referencia (7.629 recuerdos, lente real), con las notas escritas por el usuario (188), las de agentes (28) y una muestra de lo importado (300 de 1.419).
 
 **El vecino más parecido de cada nota** (mediana · p90 · p99):
 
@@ -48,7 +48,7 @@ Se midió en la mente de operador (7.629 recuerdos, lente real), con las notas q
 
 La mitad de las notas reales tiene una vecina a 0,76 o más. En el banco, el par malo más parecido de todos estaba a 0,760.
 
-**Por umbral, con las 188 notas de operador:** avisos de sobra · contradicciones del banco cazadas.
+**Por umbral, con las 188 notas reales del usuario:** avisos de sobra · contradicciones del banco cazadas.
 
 | Umbral | como los recuerdos | parecido entre frases | comprobar un hecho |
 |---|---|---|---|
@@ -75,14 +75,14 @@ Lo que sale:
 - **Un aviso acertaría una vez de cada siete a nueve.** Es una cuenta con un supuesto: si 1 de cada 20 hechos nuevos contradice de verdad a otro sin compartir casilla, con 0,82 saltan 2,8 avisos buenos y 22,8 de sobra por cada 100 hechos; con 0,90, 1 y 5,7.
 
 ### Hasta dónde vale esta medida
-- **Es una cota alta de los avisos de sobra.** Compara todas las notas entre sí, y la mente solo compara hechos del mismo ámbito. Y son notas, no hechos: una mente con hechos de verdad puede dar otro fondo. La de operador es anterior a los hechos y no tiene ninguno.
+- **Es una cota alta de los avisos de sobra.** Compara todas las notas entre sí, y la mente solo compara hechos del mismo ámbito. Y son notas, no hechos: una mente con hechos de verdad puede dar otro fondo. La mente de prueba es anterior a la tabla de hechos y no tiene ninguno.
 - **Las contradicciones son las del banco,** que cambian una palabra en la misma frase. Las de verdad se dicen con otras palabras y se parecerán menos: se cazarían menos de lo que dice la tabla.
 - **Es una persona.** Las tres clases de notas dicen lo mismo, pero es una mente.
 - **Crece con la mente.** Cada hecho nuevo se compara con todos los que valen en su ámbito y basta que uno se parezca. Cuantos más haya, más probable es un vecino cercano. Una calibración par a par no lo ve.
 - La fila «como los recuerdos» compara vectores que hizo Ollama (las notas) con vectores de ONNX (las frases del banco). El ensayo de abajo midió que es el mismo espacio.
 
 ## 3. El ensayo: el cerebro de hoy abre una mente de antes
-`scripts/ensayo_mente.py` copia una mente a un sitio temporal, abre la copia con el cerebro de este código y comprueba que no se pierde nada. La original solo se lee, con su huella sha256 antes y después. Con la mente de operador (`mente_v2`, hecha con Ollama y sin tocar desde el 1-nov):
+`scripts/ensayo_mente.py` copia una mente a un sitio temporal, abre la copia con el cerebro de este código y comprueba que no se pierde nada. La original solo se lee, con su huella sha256 antes y después. En una mente real de prueba (`mente_v2`, creada con vectores de EmbeddingGemma vía Ollama):
 
 - 7.050 recuerdos vivos, 579 en la historia y 13 olvidados, antes y después. Un vector por recuerdo.
 - 40 recuerdos vueltos a codificar con la lente de hoy (ONNX) frente a los vectores guardados: mediana 1,000, el 5 % más bajo 0,982, mínimo 0,969. **No hay que recodificar nada.**

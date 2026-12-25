@@ -36,7 +36,7 @@ def test_el_ejemplo_con_las_ayudas_no_pasa_y_sin_ellas_si():
     por = {p.nombre: p for p in con.personas}
     assert {n for n, p in por.items() if p.pasa} == {"ana", "dani"}
     assert (con.pasan, con.pasa, con.faltan_registros) == (2, False, 0)
-    # bea tenía 3 días, pero el 13 la ayudó operador: ese día no cuenta
+    # bea tenía 3 días, pero el 13 la ayudó el equipo: ese día no cuenta
     assert por["bea"].dias_con_resultado == ["2026-11-09", "2026-11-11"]
     assert por["bea"].dias_con_ayuda == ["2026-11-13"]
     sin = pv.medir_puerta(rutas)

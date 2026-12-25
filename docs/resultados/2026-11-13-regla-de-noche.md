@@ -21,7 +21,7 @@ Y lo hace por tramos, en el orden que menos corridas gasta (`noche.ts`):
 4. **El resto de vistas** (14 tareas, 20 % de error): lo mismo. Solo entonces se promueve.
 
 ## Lo medido
-20.000 noches por casilla (`app/scripts/simular-noche.ts`; 30 s). Un banco como el de operador: 20 tareas vistas y 10 apartadas. Cada tarea tiene su dificultad (la probabilidad de que la IA la apruebe, de una Beta) y su tamaño (lognormal); cada corrida, su suerte: aprueba o no a cara o cruz, y cuesta el tamaño por un ruido lognormal de 0,4 o de 0,7 (con 0,4, la misma tarea sale sin esfuerzo un 50 % más cara o un tercio más barata de una vez a otra; con 0,7, el doble o la mitad).
+20.000 noches por casilla (`app/scripts/simular-noche.ts`; 30 s). Un banco con la misma partición del repositorio: 20 tareas vistas y 10 apartadas. Cada tarea tiene su dificultad (la probabilidad de que la IA la apruebe, de una Beta) y su tamaño (lognormal); cada corrida, su suerte: aprueba o no a cara o cruz, y cuesta el tamaño por un ruido lognormal de 0,4 o de 0,7 (con 0,4, la misma tarea sale sin esfuerzo un 50 % más cara o un tercio más barata de una vez a otra; con 0,7, el doble o la mitad).
 
 ### IA floja (aprueba 1 de cada 4), ruido 0,4
 

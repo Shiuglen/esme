@@ -17,7 +17,7 @@
 ## 1. Las reglas (corta y larga)
 
 1. **Cada agente trabaja en su copia**, nunca en la casa ni en la copia del otro.
-   La casa (`~/Daimon`) es de todos: solo se toca para *traer a casa*, y siempre bajo el cerrojo.
+   La casa (`<carpeta-del-repo>`) es de todos: solo se toca para *traer a casa*, y siempre bajo el cerrojo.
 2. **El cerrojo**: `scripts/casa.sh <lo que sea>` en vez de `git` a pelo, cuando se toca la casa.
    Sin cerrojo, dos commits a la vez se pisan con `index.lock` y uno se queda con medio trabajo.
 3. **Antes de traer a casa**: `scripts/casa.sh pull --rebase` y luego `scripts/casa.sh merge <rama>`.
@@ -43,7 +43,7 @@ perdió —el contenido estaba bien— pero **la atribución era falsa**: ese co
 todo, y la historia del repo mintió.
 
 **Por qué pasó**: el otro agente tenía su tarea configurada para trabajar **en la carpeta** (la
-casa), no en una copia. Así que su trabajo a medias aparece en `~/Daimon` mientras trabaja, y
+casa), no en una copia. Así que su trabajo a medias aparece en el repositorio principal mientras trabaja, y
 cualquier `git add -A` se lo lleva. La regla 7 («no te metas en lo que es de otro») era una
 intención; no había nada que la hiciera cumplir.
 

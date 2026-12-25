@@ -1,6 +1,6 @@
 # El gasto de las sesiones, medido (12-nov-2026)
 
-**Qué se midió.** Las 256 sesiones de Claude Code que hay en el PC de operador (28-sep a 10-nov; 13.731 llamadas al modelo), con `scripts/gasto_sesiones.py`. El script lee solo las cifras de uso de cada respuesta, nunca el texto, y no enseña nombres. El «peso» pone todo en fichas de entrada nuevas: releer de la caché vale 0,1, escribir en la caché 1,25 (5 min) o 2 (1 h) y la respuesta 5.
+**Qué se midió.** 256 sesiones reales de Claude Code registradas en local (28-sep a 10-nov; 13.731 llamadas al modelo), con `scripts/gasto_sesiones.py`. El script lee solo las cifras de uso de cada respuesta, nunca el texto, y no enseña nombres. El «peso» pone todo en fichas de entrada nuevas: releer de la caché vale 0,1, escribir en la caché 1,25 (5 min) o 2 (1 h) y la respuesta 5.
 
 **Lo que salió.**
 

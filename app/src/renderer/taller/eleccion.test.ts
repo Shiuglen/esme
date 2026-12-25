@@ -211,7 +211,7 @@ describe('una sola verdad sobre los errores (main/taller/fallos.ts)', () => {
   })
 })
 
-// 8-nov (decidido con operador): la suscripción de Claude ya está pagada; su coste de más es cero. Con Claude Code dentro,
+// La suscripción de Claude ya está pagada; su coste de más es cero. Con Claude Code dentro,
 // Automático eligió un modelo gratis de OpenCode y la primera impresión la dio un modelo al azar.
 describe('la suscripción va por delante de lo gratis', () => {
   const conClaude = [{ id: 'claude-code', nombre: 'Claude Code', instalado: true }, { id: 'opencode', nombre: 'OpenCode', instalado: true }]

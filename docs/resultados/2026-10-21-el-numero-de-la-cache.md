@@ -1,8 +1,6 @@
 # El número de la caché, y un número que no hacía falta (2026-10-21)
 
-> Taller `taller-01`. Punto 8 de la cola abierta real
-> (`docs/resultados/2026-10-21-la-cola-abierta-real.md`): *«El número de la caché — la forma está
-> puesta; falta medir el acierto de caché contra el proveedor»*.
+> Medición del acierto de caché contra el proveedor sobre turnos reales registrados por la app.
 >
 > Al medirlo, salió el número de la caché **y** un número que nadie estaba mirando: **la app
 > anotaba 6,5 veces más tokens de los que hubo**.

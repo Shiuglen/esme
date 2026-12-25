@@ -10,7 +10,7 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 
 | Pieza | Qué es | Dónde |
 |---|---|---|
-| **El Faro** | El servidor de Esme: cuentas, sesiones y dispositivos, canales y versiones firmadas, descargas, el buzón de los probadores y el panel del creador. No piensa (la regla de `esme-platform/docs/SYNC.md`): ni inferencia ni recuerdos. | `faro/` |
+| **El Faro** | El servidor de Esme: cuentas, sesiones y dispositivos, canales y versiones firmadas, descargas, el buzón de los probadores y el panel del creador. No piensa: ni inferencia ni recuerdos. | `faro/` |
 | **Esme Dev** | Otra edición de la app (`app.esme.dev`, «Esme Dev»): se instala **junto a** la Esme normal, con su propia carpeta de datos, su propia mente y su propio puerto, y recibe el canal `dev`. Solo la ven el creador y quien él haga «equipo». | `app/` (+ `electron-builder.dev.yml`) |
 | **La cuenta en la app** | «Entrar» desde la app por el navegador (passkeys y Google funcionan de verdad allí), el plan reconocido solo, las actualizaciones verificadas y «Contar algo» para los probadores. | `app/src/main/cuenta`, `actualizar`, `opiniones` |
 | **La llave de versiones** | Una llave Ed25519 propia (ni la de licencias ni la de la Tienda) que firma cada versión. La app solo instala lo que esa llave firmó. | `scripts/esme-versiones.mjs` |
@@ -32,7 +32,7 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 | `usuario` | cualquiera que se registra (alta abierta) | `esme/estable` |
 | `probador` | gente que prueba antes | `esme/estable`, `esme/beta` |
 | `equipo` | desarrolladores que el creador elige | `esme/estable`, `esme/beta`, `esme-dev/dev` |
-| `creador` | operador | todo, y el panel |
+| `creador` | mantenedor principal | todo, y el panel |
 
 - **Producto** = la edición: `esme` (la normal) o `esme-dev`. **Canal**: `estable` y `beta` son de `esme`; `dev` es solo
   de `esme-dev`. Una versión firmada lleva los dos: no se puede servir una Dev como estable.

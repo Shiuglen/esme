@@ -9,7 +9,7 @@ import { PLANTILLAS_APARCADAS } from './plantillas-aparcadas'
 const TODAS = [...PLANTILLAS_CASA, ...PLANTILLAS_APARCADAS]
 
 describe('las plantillas de casa de la v1', () => {
-  it('de serie, la app solo trae la base de Esme (operador, 9-nov: nada de plantillas al entrar; llegarán por la Tienda)', () => {
+  it('de serie, la app solo trae la base de Esme (nada de plantillas al entrar; llegarán por la Tienda)', () => {
     expect(PLANTILLAS_CASA.map((p) => p.id)).toEqual(['esme.casa.esme'])
     expect(PLANTILLAS_APARCADAS.map((p) => p.id)).not.toContain('esme.casa.esme')
   })

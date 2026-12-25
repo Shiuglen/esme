@@ -42,25 +42,28 @@ def test_jsonl_usuario_y_ia():
     assert user.trust == 1.0 and user.ts.startswith("2026-10-10")
 
 
-def test_collect_excluye_y_redacta():
+def test_collect_excluye_y_redacta(monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     evs = collect([FIX])
     text = "\n".join(e.text for e in evs)
-    assert "ProyectoPrivado" not in text
+    assert "ProjectOmega" not in text
     assert "sk-ant" not in text and "[SECRET_REDACTED]" in text
     assert "Laya" in text
 
 
-def test_ruta_excluida_no_entra():
+def test_ruta_excluida_no_entra(monkeypatch):
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     evs = collect([FIX / "excluida"])
-    assert not any("ProyectoPrivado-notas" in e.source for e in evs)
+    assert not any("acme-corp-notas" in e.source for e in evs)
 
 
-def test_nota_con_un_trozo_excluido_conserva_el_resto():
+def test_nota_con_un_trozo_excluido_conserva_el_resto(monkeypatch):
     # Un fragmento prohibido ya no tira la nota entera: solo cae el trozo culpable.
+    monkeypatch.setenv("ESME_EXCLUDE_PATTERNS", r"acme-corp|project[\s_-]*omega")
     evs = collect([FIX / "excluida"])
     assert any("Una línea normal" in e.text for e in evs)
     assert any("Texto inocente" in e.text for e in evs)
-    assert not any("ProyectoPrivado" in e.text for e in evs)
+    assert not any("ProjectOmega" in e.text for e in evs)
     assert not any("El deploy de" in e.text for e in evs)
 
 
@@ -106,7 +109,7 @@ def test_las_urls_rotas_del_harvest_se_vuelven_a_pegar():
 def test_el_boilerplate_repetido_no_entra_dos_veces():
     """Absorber un documento largo mete ruido: catorce variantes del mismo texto de móvil llenaban
     la memoria, y el recall respondía con eso en vez de con lo que importaba."""
-    base = "Deska mobile 1.3.0. - `deska-1.3.0-android.apk`: direct install on Android (sideload)."
+    base = "AcmeApp mobile 1.3.0. - `acme-1.3.0-android.apk`: direct install on Android (sideload)."
     evs = [Event(f"e{i}", base.replace("1.3.0", f"1.{i}.0"), "doc", "doc", "2026-10-21", 0.8)
            for i in range(2, 16)]
     quedan = sin_boilerplate(evs)

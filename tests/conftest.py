@@ -10,3 +10,5 @@ import os
 import tempfile
 
 os.environ["DAIMON_CACHE"] = tempfile.mkdtemp(prefix="daimon-pruebas-")
+# Las pruebas no leen exclusiones personales del equipo (~/.config/esme/exclude.txt).
+os.environ.setdefault("ESME_EXCLUDE_FILE", "")

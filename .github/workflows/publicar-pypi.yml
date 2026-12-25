@@ -1,33 +1,49 @@
 name: publicar en PyPI
 
-# Publicación de confianza (OIDC): sin tokens de por medio. Al publicar una release (o a mano)
-# se sube la rueda a PyPI con la identidad de este repositorio, que PyPI valida contra el
-# «pending publisher» que se configura una vez en la cuenta.
+# Publicación de confianza (OIDC): sin tokens de por medio. Cuando se dispara a mano
+# (o al publicar una release, una vez reactivado el disparador `release`) se sube la rueda
+# a PyPI con la identidad de este repositorio, que PyPI valida contra el «pending publisher»
+# configurado en la cuenta.
 #
-# Lo que falta para que esto funcione (una vez, en la cuenta de PyPI del creador):
+# Configuración única en PyPI y GitHub:
 #   1. Crear la cuenta en https://pypi.org/manage/account/ (con 2FA).
-#   2. Registrar el proyecto «daimon-esme» en https://pypi.org/manage/project/ y añadir como
+#   2. Registrar «daimon-esme» en https://pypi.org/manage/project/ y añadir como
 #      «pending publisher» el repositorio Shiuglen/esme con el entorno «pypi».
 #   3. En GitHub, crear el entorno «pypi» (Settings › Environments) y permitir el despliegue
-#      desde la rama que etiquetas.
-# A partir de ahí, cada release publica sola. Y la entrada del Registro oficial de MCP
-# («io.github.Shiuglen/esme») valida porque el paquete ya existe.
+#      desde main / etiquetas v*.
+#   4. Una vez registrado el Trusted Publisher OIDC de «daimon-esme» en PyPI, descomentar
+#      el disparador `release: types: [published]` abajo para publicar automáticamente en
+#      cada GitHub Release.
+# A partir de ahí, la entrada del Registro oficial de MCP («io.github.Shiuglen/esme»)
+# valida contra el paquete publicado.
 
 on:
-  release:
-    types: [published]
+  # Solo disparo manual hasta registrar «daimon-esme» como OIDC Trusted Publisher en PyPI,
+  # para que publicar GitHub Releases (v0.1.0, v0.1.1, v5.1.0, …) no falle antes de configurarlo.
+  # Para reactivar la publicación automática con cada release, descomentar:
+  # release:
+  #   types: [published]
   workflow_dispatch:
 
 permissions:
-  id-token: write      # lo que la publicación de confianza necesita
   contents: read
+
+concurrency:
+  group: publicar-pypi-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   pypi:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: pypi   # aquí vive el «pending publisher»
+    permissions:
+      id-token: write   # lo que la publicación de confianza necesita
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'

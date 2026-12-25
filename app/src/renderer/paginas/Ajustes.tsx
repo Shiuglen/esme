@@ -1,5 +1,5 @@
 // Ajustes: con qué trabaja Esme (tus IAs: lo conectado, lo de tu ordenador y un buscador de todas las demás), tu
-// presupuesto y la apariencia. Se habla de proveedores y suscripciones, nunca de CLIs: Esme es el harness (operador, 9-nov).
+// presupuesto y la apariencia. Se habla de proveedores y suscripciones, nunca de CLIs: Esme es el harness.
 // Las claves van al llavero del sistema y nunca vuelven a la interfaz; las suscripciones las abres tú en su CLI oficial.
 import { Aviso, Pagina, Seccion } from '../components/Pagina'
 import { SinTi } from './SinTi'

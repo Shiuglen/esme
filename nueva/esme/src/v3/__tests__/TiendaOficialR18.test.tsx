@@ -79,7 +79,7 @@ function montarTienda(opciones: {
   };
 }
 
-describe("Ronda 19 — La Tienda Editorial y Social (App Store × Deska × GitHub × Bandcamp × Raycast)", () => {
+describe("Ronda 19 — La Tienda Editorial y Social (App Store × GitHub × Bandcamp × Raycast)", () => {
   it("mantiene 0 regresiones en Hoy (panel-tienda, tienda-probar-*, tienda-mundo-*) y muestra las 5 pestañas limpias", () => {
     const { onCambiarMundo, onActualizarArticulos } = montarTienda();
 

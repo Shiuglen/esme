@@ -6,7 +6,7 @@ const CASA = '/home/lucia'
 const CLAVE = ['sk', 'ant', 'api03', 'AbCdEf0123456789xyz'].join('-')
 const JWT = ['eyJhbGciOi', 'abc', 'def'].join('.')
 const VALOR = ['super', 'secreto', '123'].join('')
-const ctx = { casa: CASA, raices: ['/home/lucia/Daimon/app', '/opt/Esme/resources'] }
+const ctx = { casa: CASA, raices: ['/home/lucia/esme/app', '/opt/Esme/resources'] }
 
 describe('limpiar: nada tuyo sale en un informe', () => {
   it('tapa tokens, claves y Bearer (reutiliza la red de errores)', () => {
@@ -40,7 +40,7 @@ describe('limpiar: nada tuyo sale en un informe', () => {
 describe('marcosDe: la pila, igual en todos los ordenadores', () => {
   const pila = [
     'TypeError: x is not a function',
-    '    at foo (/home/lucia/Daimon/app/out/main/index.js:123:45)',
+    '    at foo (/home/lucia/esme/app/out/main/index.js:123:45)',
     '    at /tmp/.mount_EsmeAb12/resources/app.asar/out/main/index.js:10:2',
     '    at bar (file:///C:/Users/pedro/AppData/Local/Programs/Esme/resources/app.asar/out/renderer/assets/index-Bx9k2LmQ.js:1:23456)',
     '    at async Promise.all (index 0)',
@@ -55,14 +55,14 @@ describe('marcosDe: la pila, igual en todos los ordenadores', () => {
   })
 
   it('las pilas de Python: fichero desde el paquete y función', () => {
-    const py = 'Traceback (most recent call last):\n  File "/opt/Esme/resources/cerebro/lib/python3.13/site-packages/daimon/cli.py", line 88, in main\n    serve()\n  File "/home/lucia/Daimon/daimon/serve.py", line 12, in serve\nModuleNotFoundError: No module named \'lancedb\''
+    const py = 'Traceback (most recent call last):\n  File "/opt/Esme/resources/cerebro/lib/python3.13/site-packages/daimon/cli.py", line 88, in main\n    serve()\n  File "/home/lucia/esme/daimon/serve.py", line 12, in serve\nModuleNotFoundError: No module named \'lancedb\''
     const m = marcosDe(py, ctx)
     expect(m).toEqual(['daimon/cli.py:88 in main', 'daimon/serve.py:12 in serve'])
   })
 })
 
 describe('huellaDe: el mismo fallo agrupa, uno distinto no', () => {
-  const base = { proceso: 'principal' as const, tipo: 'excepcion' as const, nombre: 'TypeError', mensaje: 'x is not a function', pila: 'TypeError: x\n    at foo (/home/lucia/Daimon/app/out/main/index.js:123:45)\n    at bar (/home/lucia/Daimon/app/out/main/index.js:9:1)' }
+  const base = { proceso: 'principal' as const, tipo: 'excepcion' as const, nombre: 'TypeError', mensaje: 'x is not a function', pila: 'TypeError: x\n    at foo (/home/lucia/esme/app/out/main/index.js:123:45)\n    at bar (/home/lucia/esme/app/out/main/index.js:9:1)' }
 
   it('16 hex', () => {
     expect(huellaDe(base, ctx)).toMatch(/^[0-9a-f]{16}$/)

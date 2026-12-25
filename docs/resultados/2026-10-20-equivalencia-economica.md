@@ -1,6 +1,5 @@
 # Equivalencia económica: lo que Esme sustituye por 0 € (2026-10-20)
 
-> Taller `taller-01`. Encargo: el informe de equivalencia (Palanca 11 de la tesis de escala).
 > Pregunta: **¿cuánto costaría en APIs de pago el trabajo que ya se está haciendo en local, con la
 > memoria de Esme?**
 >

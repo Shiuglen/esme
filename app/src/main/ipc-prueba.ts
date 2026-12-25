@@ -1,5 +1,5 @@
 // La puerta del registro local de la prueba (registro-prueba.ts) hacia la app: encenderlo, apagarlo y enseñar el fichero.
-// Esme no lo envía a ningún sitio: «Mostrar el fichero» abre la carpeta y el probador se lo manda a operador si quiere.
+// Esme no lo envía a ningún sitio: «Mostrar el fichero» abre la carpeta y el probador lo comparte con el equipo si quiere.
 import { app, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
