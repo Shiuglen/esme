@@ -1,0 +1,18 @@
+# Gitleaks configuration for Esme (used by .github/workflows/secretos.yml and local scans).
+# Uses the built-in gitleaks ruleset with tightly scoped allowlists only for synthetic test
+# fixtures that intentionally contain fake secret-shaped strings to verify redaction,
+# code-signing, and SSH environment handling. Real secrets anywhere else still fail CI.
+title = "Esme"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test fixtures for secret redaction, code signing, and SSH env tests"
+paths = [
+  '''^tests/test_immune\.py$''',
+  '''^app/src/main/empaquetado-firma\.test\.ts$''',
+]
+regexes = [
+  '''^npm-falso-123$''',
+]

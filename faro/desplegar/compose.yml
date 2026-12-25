@@ -1,0 +1,48 @@
+# El Faro con Caddy delante (certificado automático). Desde faro/desplegar:
+#   cp faro.env.ejemplo faro.env   # y rellénalo
+#   docker compose up -d --build
+#   docker compose exec faro node --disable-warning=ExperimentalWarning src/cli.ts crear-creador --correo tu@correo
+name: esme-faro
+
+services:
+  faro:
+    build: ..
+    image: esme-faro:local
+    restart: unless-stopped
+    env_file: faro.env
+    environment:
+      FARO_DATOS: /datos
+      FARO_HOST: 0.0.0.0
+      # Caddy es el único que habla con el Faro: la última IP de X-Forwarded-For es la del visitante.
+      FARO_PROXY_CONFIABLE: "1"
+    volumes:
+      - faro-datos:/datos
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 256
+    stop_grace_period: 15s
+
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    depends_on:
+      faro:
+        condition: service_healthy
+    ports: ["80:80", "443:443", "443:443/udp"]
+    env_file: faro.env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-datos:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  faro-datos:
+  caddy-datos:
+  caddy-config:
+

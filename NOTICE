@@ -1,0 +1,39 @@
+Esme
+Copyright (c) 2026 Shiuglen (Esme)
+
+This software is licensed under the MIT License (see the LICENSE file in the
+root of this repository).
+
+================================================================================
+Third-Party Model Weights (Downloaded Separately at Runtime)
+================================================================================
+
+1. Google EmbeddingGemma (`embeddinggemma-300m`)
+   - Source repository: https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX
+   - Usage in Esme: Optional default local ONNX encoder ("the Lens"), downloaded
+     on demand by `daimon init` / `daimon modelos` into the user's local cache
+     (`~/.local/share/esme/modelos/`). No Gemma model weights are bundled in this
+     Git repository or in source/wheel distributions.
+   - License & Terms: EmbeddingGemma weights are provided by Google under the
+     Gemma Terms of Use (https://ai.google.dev/gemma/terms) and are subject to
+     the Gemma Prohibited Use Policy
+     (https://ai.google.dev/gemma/prohibited_use_policy).
+   - Alternatives: Users who prefer not to download Gemma weights may configure
+     an alternative local encoder (such as the optional `model2vec` extra).
+
+================================================================================
+Open-Source Ecosystem Acknowledgments
+================================================================================
+
+Esme builds upon many outstanding open-source projects, including:
+
+- esme-platform (MIT) — https://github.com/Shiuglen/esme-platform
+- Model Context Protocol Python & TypeScript SDKs (MIT)
+- ONNX Runtime (MIT) & Hugging Face Tokenizers / Hub (Apache-2.0)
+- Starlette & Uvicorn (BSD-3-Clause), NumPy (BSD-3-Clause)
+- Electron (MIT), React (MIT), TypeScript (Apache-2.0), Vite (MIT),
+  Tailwind CSS (MIT), Vercel AI SDK (Apache-2.0)
+- Hono (MIT), SimpleWebAuthn (MIT), jose (MIT), Nodemailer (MIT-0)
+- Optional voice extras: faster-whisper (MIT) and piper-tts (MIT)
+
+All third-party dependencies remain subject to their respective licenses.

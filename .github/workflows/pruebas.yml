@@ -1,0 +1,195 @@
+name: pruebas
+
+# La puerta de la base: nada entra en main sin pasar por aquí.
+# Cuatro trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
+#   · app: los tipos (tsc) y las pruebas (vitest) de la app de escritorio.
+#   · arranque: empaqueta la app como la instala la gente y la arranca de verdad (la prueba de humo).
+#   · cerebro: las pruebas (pytest) de la mente en Python, con la Lente de verdad.
+#   · cerebro-windows: el cerebro instalado y arrancado en Windows, como lo arranca la app.
+# En una PR, cada trabajo corre solo si la PR toca lo suyo (`cambios`, regla en .github/scripts/cambios.py).
+# Un trabajo saltado cuenta como pasado para GitHub. En main (push) y a mano corre todo.
+# Para que bloquee de verdad hay que marcarla como obligatoria en GitHub:
+#   Settings › Branches › main › «Require status checks to pass» › app, arranque, cerebro y cerebro-windows.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Una PR que recibe otro commit cancela la corrida vieja: solo cuenta la última.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Qué toca la PR. Si no se puede saber (la API falla), lo corre todo: equivocarse por exceso solo cuesta minutos.
+  cambios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.decide.outputs.app }}
+      cerebro: ${{ steps.decide.outputs.cerebro }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENTO" = pull_request ] && ficheros=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename'); then
+            printf '%s\n' "$ficheros" | python3 .github/scripts/cambios.py | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'app=true\ncerebro=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  app:
+    needs: cambios
+    if: needs.cambios.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: instalar (exactamente lo del package-lock)
+        run: npm ci
+      - name: tipos
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: pruebas
+        run: npx vitest run
+
+  # La prueba de humo (scripts/humo.mjs): arranca el paquete real de Electron con un HOME vacío,
+  # porque las pruebas unitarias corren con node_modules entero y sin el proceso empaquetado.
+  arranque:
+    needs: cambios
+    if: needs.cambios.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: instalar (exactamente lo del package-lock)
+        run: npm ci
+      - name: construir
+        run: npx electron-vite build
+      # Sin el cerebro (Python): la app tiene que abrir sin él. Las versiones con cerebro las hace versiones.yml.
+      - name: empaquetar como se instala
+        run: |
+          mkdir -p build/cerebro-linux-x64
+          npx electron-builder --linux dir --publish never
+      - name: la pantalla virtual
+        run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+      - name: arrancarla de verdad
+        env:
+          HUMO_CAPTURA: ${{ runner.temp }}/humo.png
+        run: xvfb-run -a node scripts/humo.mjs dist/linux-unpacked/esme 10
+      # Esme sin ti: lo cortado por una caída te espera, se apunta a arrancar con el ordenador si hay algo programado,
+      # cerrar la ventana no la apaga, una segunda Esme trae la primera y al salir deja su marca (scripts/humo-fondo.mjs).
+      - name: sigue sin ventana
+        run: xvfb-run -a node scripts/humo-fondo.mjs dist/linux-unpacked/esme
+      # La etapa 1: un compañero llega a un resultado útil en 2 minutos. Con un motor de mentira, recorre la bienvenida
+      # y falla si la primera tarea trabaja a ciegas, si su respuesta no se ve sin buscarla o si la app y la persona
+      # dejan al modelo menos de un minuto (scripts/primer-resultado.mjs).
+      - name: el primer resultado, con tu carpeta
+        run: xvfb-run -a node scripts/primer-resultado.mjs dist/linux-unpacked/esme carpeta
+      - name: el primer resultado, sin carpeta
+        run: xvfb-run -a node scripts/primer-resultado.mjs dist/linux-unpacked/esme sin-carpeta
+      - name: la captura de la pantalla, si no arrancó
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arranque-captura
+          path: ${{ runner.temp }}/humo.png
+          if-no-files-found: ignore
+
+  cerebro:
+    needs: cambios
+    if: needs.cambios.outputs.cerebro == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: instalar el cerebro y lo que usan sus pruebas
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[model2vec]' pytest umap-learn
+          python -m pip freeze
+      # La Lente (EmbeddingGemma ONNX, unos 316 MB) es el codificador por defecto y varias pruebas
+      # arrancan una mente de verdad con ella. Se baja una vez y se guarda en la caché de Actions.
+      - name: la Lente, de la caché
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/esme/modelos
+          key: lente-embeddinggemma-300m-onnx-${{ hashFiles('daimon/modelos.py') }}
+      - name: la Lente, si no estaba
+        run: python -c "from daimon.modelos import bajar_modelo, esta_instalado; esta_instalado() or bajar_modelo(progreso=print)"
+      - name: pruebas
+        run: python -m pytest -q
+
+  # El cerebro en Windows: lo instala en un Windows real y comprueba el cerrojo y el arranque como lo lanza la app.
+  cerebro-windows:
+    needs: cambios
+    if: needs.cambios.outputs.cerebro == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: instalar el cerebro
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest
+      - name: el cerrojo de la mente y la vigilancia del padre
+        run: python -m pytest -q tests/test_cerrojo.py
+      - name: el cerebro arranca como lo arranca la app
+        run: python scripts/humo_cerebro.py

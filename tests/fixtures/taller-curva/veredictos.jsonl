@@ -1,0 +1,14 @@
+{"ts": 1778317200000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": false}
+{"ts": 1778400000000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": true}
+{"ts": 1778403620000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": true, "tarea": "t1"}
+{"ts": 1778403720000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": false, "tarea": "t2"}
+{"ts": 1778403820000, "motor": "qwen-code", "modelo": "qwen3.5-9b", "exito": true, "tarea": "t3"}
+{"ts": 1778404320000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": true, "tarea": "a1"}
+{"ts": 1778404420000, "motor": "qwen-code", "modelo": "qwen3.5-9b", "exito": false, "tarea": "a2"}
+{"ts": 1778404600000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": false, "tarea": "t1", "arena": null, "retirado": true}
+{"ts": 1778404610000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": false, "tarea": "t1", "arena": null}
+{"ts": 1778404620000, "motor": "opencode", "modelo": "qwen3.5-9b", "exito": true, "tarea": "a1", "arena": "casa"}
+{"ts": 1778404630000, "motor": "claude-code", "modelo": "opus", "exito": false, "tarea": "b1", "arena": null}
+{"ts": 1778404640000, "motor": "gemini", "modelo": "flash", "exito": false, "tarea": "r1", "arena": "consejo-p:x"}
+{"ts": 1778404650000, "motor": "codex", "modelo": "gpt", "exito": true, "tarea": "r2", "arena": "consejo:a1"}
+{"ts": 1778404660000, "motor": "qwen-code", "modelo": "qwen3.5-9b", "exito": false, "tarea": "a2", "retirado": true}

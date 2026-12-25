@@ -1,0 +1,895 @@
+{
+  "version": 1,
+  "emitido": 1792518915530,
+  "firmante": "adaaf79999a7296f",
+  "catalogoSha256": "040f08b5b9694450594f6a3ffd0929f41f6cc8d050ccabaafcc30cef8f7b78db",
+  "skills": [
+    {
+      "id": "addy/api-and-interface-design",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "5da66d70c80bba15b728c38ae02ffefcfccff3259104707da0d043de5eaa5434",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 14886,
+        "ejecutables": false,
+        "tokens": 3702,
+        "skillMdSha256": "e83d34f52ff12dd8a7c5134cd7e8140ea4541ec65e204f8a1e4cd366e30c4192"
+      }
+    },
+    {
+      "id": "addy/browser-testing-with-devtools",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "68d682e0ce5142d3a75f1bb8320ef2308c200272b1524c7f6d78caf0eb0d09a8",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 14539,
+        "ejecutables": false,
+        "tokens": 3484,
+        "skillMdSha256": "4e3aacd6a380cd25bc6c2d67fdd1c926a9b22535b8a62109ecd33cefd909e3d9"
+      }
+    },
+    {
+      "id": "addy/ci-cd-and-automation",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "483bd838c62e5b35da8ff34e9d2ef1bee7a3adb94a4adbfb3a8656ec810beddf",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 11332,
+        "ejecutables": false,
+        "tokens": 2752,
+        "skillMdSha256": "a6ed8ed56456b01ff8314c44eefc69897d9905ae4e06bb2b7036286efb79b5f0"
+      }
+    },
+    {
+      "id": "addy/code-review-and-quality",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "a9aeddb6e15fd4b738c2f18fcdf1d5dca6a415f0180ab9104047c5cb763e676d",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 20976,
+        "ejecutables": false,
+        "tokens": 5225,
+        "skillMdSha256": "2db1e850379f255fd3091ef278cde24cd6c7d2ba23e360cc52ea522c40d4396e"
+      }
+    },
+    {
+      "id": "addy/code-simplification",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "5cb288668707479057796f29164a132413981ecee91c2bb9d381cc4d6ec6e06c",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 13545,
+        "ejecutables": false,
+        "tokens": 3374,
+        "skillMdSha256": "f0c5ed754057eb0c1e027e2587f59de816651feb5e837242296c43ea21cf621d"
+      }
+    },
+    {
+      "id": "addy/constraint-driven-development",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "53b5cb0cbdf636fa66576e4c298dc9940e8960609eae1cf10c62bea1aaec71aa",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 2,
+        "bytes": 31689,
+        "ejecutables": false,
+        "tokens": 5239,
+        "skillMdSha256": "06479d4305f286d23cfb99f5dc85695896785269664e1f6a8d800e3b71e70c10"
+      }
+    },
+    {
+      "id": "addy/context-engineering",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "d89f5e68a2b6b731824ad2e64a561f51df607abebea068541c7765389e6dc4c9",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 15486,
+        "ejecutables": false,
+        "tokens": 3734,
+        "skillMdSha256": "8b736cb9e55b82b265ab6ff78349c0e826e8a6df550deddf665b7fb3ff858b63"
+      }
+    },
+    {
+      "id": "addy/debugging-and-error-recovery",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "8006283c42c17cda58c785613d925d166e24eb2da60889c450072dd14bcc5f8b",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 10913,
+        "ejecutables": false,
+        "tokens": 2636,
+        "skillMdSha256": "21f3960f5d7ae2cc95c40896545004dbbcbbd752ea65fc2d53962554d4174220"
+      }
+    },
+    {
+      "id": "addy/deprecation-and-migration",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "70929a69a9352bd38ce85c416b1ca292b5237de93259259a53a57d405c3381fc",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 12642,
+        "ejecutables": false,
+        "tokens": 3134,
+        "skillMdSha256": "6a624f942e09c69863a4219b9bd5d56975026b67b0c70bc83385ffd2120b6142"
+      }
+    },
+    {
+      "id": "addy/documentation-and-adrs",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "bc5061708430e958aaa1a6fc563923252ca7450fb0c0a0c51b7985196c196ca9",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 10910,
+        "ejecutables": false,
+        "tokens": 2719,
+        "skillMdSha256": "b60d503925bbaacee7fd63935db70b9ced5b2514ff5a56a672130e01b9690bc5"
+      }
+    },
+    {
+      "id": "addy/doubt-driven-development",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "0a37344f128b67047e060f799c6a1b7ec0f9a7a5c8f81f1995352be068a7a32f",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 16647,
+        "ejecutables": false,
+        "tokens": 4139,
+        "skillMdSha256": "6fa1fcd8420c28daf7e53c5b08b0f20b907911efd2a6d9bce0b9740da20a4008"
+      }
+    },
+    {
+      "id": "addy/frontend-ui-engineering",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "42ec60bede9ee03be73daa1fb503aa49544214bd7d2e4f1d750fac40ae391f2c",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 11721,
+        "ejecutables": false,
+        "tokens": 2922,
+        "skillMdSha256": "29a3e53d57c0a128831a20730ae874a8c4fda40c001fcdc15f8e9ad4b5f72f1b"
+      }
+    },
+    {
+      "id": "addy/git-workflow-and-versioning",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "91c8c72654ee6ef163e49df26d1810cb7a6a91a4d8dee5b9f1bc03fd1fb8ec3a",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 14141,
+        "ejecutables": false,
+        "tokens": 3466,
+        "skillMdSha256": "b7465d187935c52546d39fdc7bd6ac36d94eda25a9500ef8c18b767d2eb116ea"
+      }
+    },
+    {
+      "id": "addy/idea-refine",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "e5e3bf66a0b9e6769319ea61c430e9c6775ed453bfc4687cca870ffe10720185",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 5,
+        "bytes": 41021,
+        "ejecutables": true,
+        "tokens": 2306,
+        "skillMdSha256": "21ef828e3a2144245b67f840cc3805f761e98c9acce9a96670b7cd7441353463"
+      }
+    },
+    {
+      "id": "addy/incremental-implementation",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "9c717c7dd541eb6a91e705c665dd35921295308568a684625006609d66af5c61",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 9629,
+        "ejecutables": false,
+        "tokens": 2332,
+        "skillMdSha256": "df66536610071727feae1ca95f3c391c248ad828041750ccd3699cce763aa00b"
+      }
+    },
+    {
+      "id": "addy/interview-me",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "0b2d005c06a0060945926468373b13097d09a545a7106b5b9da5efb33d30e9eb",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 15080,
+        "ejecutables": false,
+        "tokens": 3759,
+        "skillMdSha256": "ace4b675999bb504593d572e0f73f3d7e803ad6fddf318445598c82c11939db2"
+      }
+    },
+    {
+      "id": "addy/observability-and-instrumentation",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "f9f0f7174b1a677cbd9735a5940401766ff76544b771c56c289942c3ddbc7797",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 13948,
+        "ejecutables": false,
+        "tokens": 3473,
+        "skillMdSha256": "e7fcb0820306d46268de9594d676ad98e35040858926c412b7000faa52a61f87"
+      }
+    },
+    {
+      "id": "addy/performance-optimization",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "7108da1589f6d604db42036fec9bea20d937d5f2178abc79174e7ffaad945a50",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 2,
+        "bytes": 26390,
+        "ejecutables": false,
+        "tokens": 4129,
+        "skillMdSha256": "bd36a30e55a5f84329a6977eba5e1ab7654146e71eaba88e34337d4ee020460f"
+      }
+    },
+    {
+      "id": "addy/planning-and-task-breakdown",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "f9de8730b88bbc3be25a3c75090a49c12c1ed6bf6f173b528fd6a296db192b16",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 10564,
+        "ejecutables": false,
+        "tokens": 2620,
+        "skillMdSha256": "ed0f90cc5951ddd4bcab7f871f64efec93a49af9279ef93bc470da77ad8da3f7"
+      }
+    },
+    {
+      "id": "addy/security-and-hardening",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "f52100523848c210063c3ff5b7f8184285f71f8c959de9aeeee1b3699f8e3245",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 2,
+        "bytes": 30595,
+        "ejecutables": false,
+        "tokens": 4383,
+        "skillMdSha256": "2e3fc60eed5aba97fe416f3f3c9317fdb014a682925ec70a733c3ff99e4b9858"
+      }
+    },
+    {
+      "id": "addy/shipping-and-launch",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "729bad5a3b0ffcaa86dcdb4686cf50d6b1710910bbd28a3e463ebb8afb243da9",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 11515,
+        "ejecutables": false,
+        "tokens": 2828,
+        "skillMdSha256": "726f3e546369db289160b8d42195590f00b6432887e17bf19070dcc9a347fe39"
+      }
+    },
+    {
+      "id": "addy/source-driven-development",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "cc1b0589dad63690cd6c380c13fdc771defe73eefcaa22630b80e7097aec9a87",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 10038,
+        "ejecutables": false,
+        "tokens": 2491,
+        "skillMdSha256": "c59faf851377f0eeda45306398d16eb96d77ab1c2fd3e1a7fb58e9a0af33c1e9"
+      }
+    },
+    {
+      "id": "addy/spec-driven-development",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "3a533b650cbc1532e2607cbce4e8ac024a5c57a16dca02cf7965c877b019fb17",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 13096,
+        "ejecutables": false,
+        "tokens": 3249,
+        "skillMdSha256": "c4b97ce3d7f24be0e67fd612c7595f65504872e3a9f8d338d098b2363fdb66ef"
+      }
+    },
+    {
+      "id": "addy/test-driven-development",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "cdc20a7a17269aa4f1ed27cd9705bc063d8a618335ed57861420ad3bf04d10c6",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 16676,
+        "ejecutables": false,
+        "tokens": 4112,
+        "skillMdSha256": "a3aa6ba95638497025577469eda10ed17918698209615aeafbc26f131bf2469d"
+      }
+    },
+    {
+      "id": "addy/using-agent-skills",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "41927b79f274a2a4eac841895bb1c75f7a1c37af2748a6a89e13bce13ff79bbd",
+        "licencia": "MIT",
+        "commit": "aeac41d4d005999432bb7312f7ff06383a91d59d",
+        "ficheros": 1,
+        "bytes": 10446,
+        "ejecutables": false,
+        "tokens": 2446,
+        "skillMdSha256": "30787ef2c77bf1a4729fffed0f6523ba6fcbe81bdc436b36371b78c21394d3c3"
+      }
+    },
+    {
+      "id": "anthropics/canvas-design",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "el árbol pesa 5.3 MiB · trae 83 ficheros",
+      "medidas": {
+        "arbolSha256": "5cf2ae9381b71029e9a2ac321d92dd4e9e64f32089659138fe29d379dc813200",
+        "licencia": "Apache-2.0",
+        "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+        "ficheros": 83,
+        "bytes": 5554003,
+        "ejecutables": false,
+        "tokens": 2984,
+        "skillMdSha256": "a1f288079624402f30682753c1d43920b6664785698d21d3e7aa197450a6448b"
+      }
+    },
+    {
+      "id": "anthropics/frontend-design",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "89a6e59de80320a32e8b4c597a329ef3c503f624a2e68874bb0475dfb66dbf4b",
+        "licencia": "Apache-2.0",
+        "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+        "ficheros": 2,
+        "bytes": 19564,
+        "ejecutables": false,
+        "tokens": 2341,
+        "skillMdSha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+      }
+    },
+    {
+      "id": "anthropics/mcp-builder",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "fbc00db06f808e792e97b71426bbced01888cd67c65e49764e5849e0d939577e",
+        "licencia": "Apache-2.0",
+        "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+        "ficheros": 10,
+        "bytes": 121756,
+        "ejecutables": true,
+        "tokens": 2267,
+        "skillMdSha256": "0f4592dcb53cf2b5d6b7febee6b4152018b565551a1c29e3c612f57b218ab295"
+      }
+    },
+    {
+      "id": "anthropics/skill-creator",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "b016b0011ee9cee8ba46dfed19ccde8f1d8e0ea6edc60ea90b3962d35e8b013a",
+        "licencia": "Apache-2.0",
+        "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+        "ficheros": 18,
+        "bytes": 224992,
+        "ejecutables": true,
+        "tokens": 8247,
+        "skillMdSha256": "dcd4803e61e913e6fc27294184cd3a71f09f5e924ff20c8a9a20173e7b3c2bcf"
+      }
+    },
+    {
+      "id": "anthropics/theme-factory",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "d9bb249c6b837f5cdedb385593829eb01195b4294d52b1c5b2e5c5df756bb353",
+        "licencia": "Apache-2.0",
+        "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+        "ficheros": 13,
+        "bytes": 144094,
+        "ejecutables": false,
+        "tokens": 781,
+        "skillMdSha256": "c35893e221e28895c52143cc11bf30e41a44817796b39d4b15727dadc9796552"
+      }
+    },
+    {
+      "id": "anthropics/webapp-testing",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "7dd9eedc497fbf8b5634a293190b11f93cf4b80f7cd6c1a775def12deadeebb9",
+        "licencia": "Apache-2.0",
+        "commit": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+        "ficheros": 6,
+        "bytes": 22394,
+        "ejecutables": true,
+        "tokens": 965,
+        "skillMdSha256": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2"
+      }
+    },
+    {
+      "id": "marketing/content-strategy",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "ca93d57593f6b3f4f69388af12f4f4448e2e094c256032eaa579699165e59f49",
+        "licencia": "MIT",
+        "commit": "e85f3cbc2e4a79bf33b2a12e9bdd9087d414735b",
+        "ficheros": 4,
+        "bytes": 43736,
+        "ejecutables": false,
+        "tokens": 4802,
+        "skillMdSha256": "5097ae8c11c27e2846be307b30f09ac17333fd1ffab1bae19728c81444767001"
+      }
+    },
+    {
+      "id": "marketing/copywriting",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "11d447a14127604eb9e51b08c016a481a41d1df7f7c135e03701dbce9cca6e4b",
+        "licencia": "MIT",
+        "commit": "e85f3cbc2e4a79bf33b2a12e9bdd9087d414735b",
+        "ficheros": 5,
+        "bytes": 69232,
+        "ejecutables": false,
+        "tokens": 3875,
+        "skillMdSha256": "13c580c2432a4499e9dfdcf5d553df7aa6589e90cf5bd869fb4fbde5caf9f567"
+      }
+    },
+    {
+      "id": "mattpocock/code-review",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "d8ea925a0be487470db65c58a5a2606c3bda9e61ad7a66cc72f59c3d6ed0b3b6",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 2,
+        "bytes": 6770,
+        "ejecutables": false,
+        "tokens": 1660,
+        "skillMdSha256": "09eb147f793e4647949edd32dbad278f0554dfb56e0d46b699cd4c2c55bf0357"
+      }
+    },
+    {
+      "id": "mattpocock/diagnosing-bugs",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "3314cd62e50cf688d13abdc4eb4cedcbcfdfe6f053fe3331f4a79928a0fe3c7f",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 3,
+        "bytes": 10083,
+        "ejecutables": true,
+        "tokens": 2165,
+        "skillMdSha256": "849198df88cdb65fd0d97236604c1fca7ff2f22d2f705f9724a800d0266b118d"
+      }
+    },
+    {
+      "id": "mattpocock/grill-me",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "8d501635f6935280c1e493a7551658038fef32a346fb3a4acd21a727ceee3b64",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 2,
+        "bytes": 294,
+        "ejecutables": false,
+        "tokens": 39,
+        "skillMdSha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637"
+      }
+    },
+    {
+      "id": "mattpocock/handoff",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "ec3e8c462e35745d5349384c25b2ee761d6b681004121499f90d9df2e50da5ce",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 2,
+        "bytes": 1081,
+        "ejecutables": false,
+        "tokens": 235,
+        "skillMdSha256": "4cbb043950dad2ffd3662ff1a5a0b51ae676004b5cae10e3787e8ee7a4ee69d3"
+      }
+    },
+    {
+      "id": "mattpocock/improve-codebase-architecture",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "d15e658a232ad79fa58891ef3e418071b28e942e5e95fa17969053e9db1601ce",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 3,
+        "bytes": 12807,
+        "ejecutables": false,
+        "tokens": 1500,
+        "skillMdSha256": "552240a5ab5cec6b67c15dd1ad6e9f6962b1bca6ce870059a8c2713760c20392"
+      }
+    },
+    {
+      "id": "mattpocock/research",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "1a5c408b1843aba2ef8e67faa23bb02d83ddc6ac3e414101c555c938f5fc9033",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 2,
+        "bytes": 888,
+        "ejecutables": false,
+        "tokens": 199,
+        "skillMdSha256": "985569f15739c713d6784887c3d186d4ef9ac85bec5ad9c068d25bf0739928e4"
+      }
+    },
+    {
+      "id": "mattpocock/tdd",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "09207778457604cc26b57047a3bb31378f8318085a5fb4e8b6eb38657898e04d",
+        "licencia": "MIT",
+        "commit": "5beb35b040e3de97e54fa9e386d7e42d15c295c2",
+        "ficheros": 4,
+        "bytes": 7411,
+        "ejecutables": false,
+        "tokens": 905,
+        "skillMdSha256": "5505d25bbaa8fc14a79e4d20163936958992a2995b7f1dd1d6197edc9ed722e0"
+      }
+    },
+    {
+      "id": "openai/gh-fix-ci",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "40662e9d4177f242fb571c9c60395ee9677a07fa45ce36dc7f533412db93c060",
+        "licencia": "Apache-2.0",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "ficheros": 6,
+        "bytes": 32642,
+        "ejecutables": true,
+        "tokens": 913,
+        "skillMdSha256": "7b326b4a2f0f5f85122144628ec02077e48841e0e0e82efce88b3415bcfb7c26"
+      }
+    },
+    {
+      "id": "openai/openai-docs",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "f2c90216c2d084fcda46d075b98a7993ea17faebafff8b1e90978f0bd48f517f",
+        "licencia": "Apache-2.0",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "ficheros": 10,
+        "bytes": 79418,
+        "ejecutables": true,
+        "tokens": 4575,
+        "skillMdSha256": "057d24b4f36dab38299857777e4c0ca5bcce65d8cf89d917c174c1a0ae23d9f8"
+      }
+    },
+    {
+      "id": "openai/pdf",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "2fc2347442a94ba102ec13234abd5195f865060aea08d0af76d008551dd40ef6",
+        "licencia": "Apache-2.0",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "ficheros": 4,
+        "bytes": 14824,
+        "ejecutables": false,
+        "tokens": 629,
+        "skillMdSha256": "d108cf2b36355ab37eb5962933f4d09785ec002f3105c506129320209306b9d2"
+      }
+    },
+    {
+      "id": "openai/playwright",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "ef6eb7ead439f87fd4007a071bd37bdbd97dd7a286695f63caeb6528c0057d21",
+        "licencia": "Apache-2.0",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "ficheros": 9,
+        "bytes": 22850,
+        "ejecutables": true,
+        "tokens": 943,
+        "skillMdSha256": "0ffaabcc8e0990627c4725f18bf1c7955534a796c1c199e872909de2013ce6a8"
+      }
+    },
+    {
+      "id": "openai/security-best-practices",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "11fc4f203478f5a3b87d78450ac5b79991adc5a27cf1ff558e5ecc4daa59aaa4",
+        "licencia": "Apache-2.0",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "ficheros": 13,
+        "bytes": 411749,
+        "ejecutables": false,
+        "tokens": 2153,
+        "skillMdSha256": "7b3dae1ffc5434d890f3c65c8f552af52d0307fab3b35dec13013c9ca3844c4f"
+      }
+    },
+    {
+      "id": "superpowers/brainstorming",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "76096af618e6d2f68c3225af28c2f77f3e68734c4f73ddc6eae670fa914b9a59",
+        "licencia": "MIT",
+        "commit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+        "ficheros": 8,
+        "bytes": 73946,
+        "ejecutables": true,
+        "tokens": 2518,
+        "skillMdSha256": "6ee10d1481b8a2580d5336ff66c5c08acc9d4b251b13bbc3bfd31be99c261d43"
+      }
+    },
+    {
+      "id": "superpowers/systematic-debugging",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae scripts ejecutables: hay que pedirlos",
+      "medidas": {
+        "arbolSha256": "fa3fac4e35376230eb41c5504722b8309e2428e26932c90482dd313cb3dd34ef",
+        "licencia": "MIT",
+        "commit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+        "ficheros": 11,
+        "bytes": 40842,
+        "ejecutables": true,
+        "tokens": 2377,
+        "skillMdSha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"
+      }
+    },
+    {
+      "id": "superpowers/test-driven-development",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "acf361b1743f444028ed8123f1ccf2df6e1d4dcca65b3f982aedb42f4f68ec44",
+        "licencia": "MIT",
+        "commit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+        "ficheros": 2,
+        "bytes": 17846,
+        "ejecutables": false,
+        "tokens": 2389,
+        "skillMdSha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+      }
+    },
+    {
+      "id": "superpowers/verification-before-completion",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "29d4bd654fdc57679501bf73b2821abf4ce035c536054a3e8e90ed7ed38644c7",
+        "licencia": "MIT",
+        "commit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+        "ficheros": 1,
+        "bytes": 3646,
+        "ejecutables": false,
+        "tokens": 900,
+        "skillMdSha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+      }
+    },
+    {
+      "id": "superpowers/writing-plans",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "70aa13d73e96a9d810a3ef1c52f820686dfadd7755c9b9c57d6ef3e983328cb6",
+        "licencia": "MIT",
+        "commit": "bb92a77741419a4ab5f06e711a283343f1ada0c3",
+        "ficheros": 1,
+        "bytes": 10335,
+        "ejecutables": false,
+        "tokens": 2579,
+        "skillMdSha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"
+      }
+    },
+    {
+      "id": "vercel/composition-patterns",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "su nombre («vercel-composition-patterns») no coincide con su carpeta («composition-patterns»)",
+      "medidas": {
+        "arbolSha256": "8b67145fc3996d42af07ddf710c9900eb80b7bcad3aaecf008127782509006e1",
+        "licencia": "MIT",
+        "commit": "063bee94c3f4df8453406c830b0a7df0f2860278",
+        "ficheros": 14,
+        "bytes": 50339,
+        "ejecutables": false,
+        "tokens": 721,
+        "skillMdSha256": "e38e0eaa609316b10423a9a138ed95e35099accd3f735585295c8a8f165c28a3"
+      }
+    },
+    {
+      "id": "vercel/react-best-practices",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "trae 76 ficheros · su nombre («vercel-react-best-practices») no coincide con su carpeta («react-best-practices»)",
+      "medidas": {
+        "arbolSha256": "741c320ab924f3d033c763574c1a166e4318454937dce6e10015f0230830a6bf",
+        "licencia": "MIT",
+        "commit": "063bee94c3f4df8453406c830b0a7df0f2860278",
+        "ficheros": 76,
+        "bytes": 230383,
+        "ejecutables": false,
+        "tokens": 1813,
+        "skillMdSha256": "71ed7794962fa6e803ee83030517b5b93a9f70fbfeb431ec4535c5480a8d8355"
+      }
+    },
+    {
+      "id": "vercel/react-view-transitions",
+      "entra": true,
+      "nivel": "aviso",
+      "causa": "su nombre («vercel-react-view-transitions») no coincide con su carpeta («react-view-transitions»)",
+      "medidas": {
+        "arbolSha256": "ada4ee14b4b8380bb921b3a720c1f92fbd5e8c6aad4e3991702d3c8bd08919a8",
+        "licencia": "MIT",
+        "commit": "063bee94c3f4df8453406c830b0a7df0f2860278",
+        "ficheros": 9,
+        "bytes": 121681,
+        "ejecutables": false,
+        "tokens": 3585,
+        "skillMdSha256": "1520343c8814c972fee001cac6d6185976d6eb3f4edcac33afe95c10f3b3228b"
+      }
+    },
+    {
+      "id": "vercel/web-design-guidelines",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "f910cd9c88f04e87d03b2b7829b56fcf50b3be4582965f12bc163e3f6b5b59d2",
+        "licencia": "MIT",
+        "commit": "063bee94c3f4df8453406c830b0a7df0f2860278",
+        "ficheros": 1,
+        "bytes": 1231,
+        "ejecutables": false,
+        "tokens": 308,
+        "skillMdSha256": "f4647ca866a3accf763777f83e7682954f0187cd6bea7eea0399796652414e8f"
+      }
+    },
+    {
+      "id": "vercel/writing-guidelines",
+      "entra": true,
+      "nivel": "ok",
+      "causa": "commit fijado, huella del árbol y licencia que deja redistribuir",
+      "medidas": {
+        "arbolSha256": "52968568379b0b3a2d48c21117462e219093573bed8d3b418f5a7a514e2d33be",
+        "licencia": "MIT",
+        "commit": "063bee94c3f4df8453406c830b0a7df0f2860278",
+        "ficheros": 1,
+        "bytes": 1233,
+        "ejecutables": false,
+        "tokens": 308,
+        "skillMdSha256": "89a5f581193289b80af58b980090aeed535047c8df2b55ccbaae0de40283a99d"
+      }
+    }
+  ],
+  "firma": {
+    "algorithm": "ed25519-sha512",
+    "signature": "nFAxqPCD+9T6dwLiRrDehmCtpOqVxAqztUmNRVnDpinFjiZMKUMtWclR2XmgT1GWA2icfwfqk4NNct5GKCm4DQ==",
+    "signed_at": "2026-10-20T17:55:15.531Z",
+    "signed_by": "adaaf79999a7296f",
+    "hash": "jOnoXHOjKJriISLKNpGNtnhJmA4Z339xaUl/9dzFuDE="
+  }
+}

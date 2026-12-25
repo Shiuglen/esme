@@ -1,0 +1,49 @@
+{
+  "name": "esme-faro",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Esme Faro — Accounts, devices, release channels, and signed releases server",
+  "author": {
+    "name": "Shiuglen",
+    "url": "https://github.com/Shiuglen"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Shiuglen/esme.git",
+    "directory": "faro"
+  },
+  "bugs": "https://github.com/Shiuglen/esme/issues",
+  "homepage": "https://github.com/Shiuglen/esme",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "faro": "./src/cli.ts"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/cli.ts iniciar",
+    "faro": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "vectores": "node --disable-warning=ExperimentalWarning test/vectores/generar.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource-variable/newsreader": "^5.3.0",
+    "@hono/node-server": "^2.1.5",
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.0.3",
+    "hono": "^4.13.14",
+    "jose": "^6.2.14",
+    "nodemailer": "^10.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
+    "playwright": "1.63.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

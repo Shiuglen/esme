@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Node / Electron builds
+node_modules/
+app/node_modules/
+faro/node_modules/
+out/
+dist/
+*.tsbuildinfo
+
+# Local data and runs
+data/
+runs/
+*.memmap
+app/src/renderer/laboratorio/datos/
+
+# Secrets and local agent/editor state
+.env
+.env.*
+!.env.example
+.claude/
+.superpowers/
+*.bak*

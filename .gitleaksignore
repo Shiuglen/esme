@@ -1,0 +1,3 @@
+# Gitleaks fingerprint allowlist (format: <commit>:<file>:<rule>:<line>).
+# Prefer refactoring synthetic test inputs or scoping rules in .gitleaks.toml
+# before adding commit-specific false positives from this repository's history.

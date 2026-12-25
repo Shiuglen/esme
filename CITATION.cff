@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Esme or its benchmarks in your research or projects, please cite it using the metadata below."
+title: "Esme"
+abstract: "Local-first cognitive memory engine (MCP server and loopback brain) and multi-agent desktop workspace that lets any AI agent share one adaptive, privacy-first mind on your machine."
+type: software
+authors:
+  - name: "Shiuglen"
+    website: "https://github.com/Shiuglen"
+repository-code: "https://github.com/Shiuglen/esme"
+url: "https://github.com/Shiuglen/esme"
+license: MIT
+version: "0.2.1"
+date-released: "2026-12-25"
+keywords:
+  - local-first
+  - ai-agents
+  - mcp
+  - model-context-protocol
+  - persistent-memory
+  - cognitive-memory
+  - electron
+  - python
+  - onnx
+  - privacy

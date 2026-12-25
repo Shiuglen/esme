@@ -1,0 +1,570 @@
+/* esme — sistema de diseño. Estilo por defecto «Esmeralda» (marino y luz esmeralda); «Grabado» (Tinta y Luz) queda como tema.
+   Los componentes solo usan roles (--fondo, --texto, --acento…): cambiar de estilo o de tema cambia toda la app a la vez. */
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+/* La portada se apila en columna cuando no cabe como lienzo: poco ancho (móvil, tableta) o poca altura (un portátil de 768). */
+@custom-variant estrecha (@media (max-width: 1279px) or (max-height: 819px));
+@custom-variant ancha (@media (min-width: 1280px) and (min-height: 820px));
+
+@theme inline {
+  --color-fondo: var(--fondo);
+  --color-s1: var(--superficie-1);
+  --color-s2: var(--superficie-2);
+  --color-s3: var(--superficie-3);
+  --color-linea: var(--linea);
+  --color-linea-fuerte: var(--linea-fuerte);
+  --color-texto: var(--texto);
+  --color-texto-2: var(--texto-2);
+  --color-texto-3: var(--texto-3);
+  --color-acento: var(--acento);
+  --color-sobre-acento: var(--sobre-acento);
+  --color-acento-velo: var(--acento-velo);
+  --color-foco: var(--foco);
+  --color-memoria: var(--memoria);
+  --color-memoria-velo: var(--memoria-velo);
+  --color-atencion: var(--atencion);
+  --color-atencion-velo: var(--atencion-velo);
+  --color-peligro: var(--peligro);
+  --color-sobre-peligro: var(--sobre-peligro);
+  --color-velo: var(--velo);
+  --color-sobre-velo: var(--sobre-velo);
+  --color-peligro-velo: var(--peligro-velo);
+  --color-info: var(--info);
+  --color-exito: var(--exito);
+  --color-papel: var(--papel);
+  --color-hoja: var(--hoja);
+  --color-tinta-fresca: var(--tinta-fresca);
+  --color-tinta-vieja: var(--tinta-vieja);
+  --color-grafito: var(--grafito);
+  --color-luz: var(--luz);
+  --color-luz-2: var(--luz-2);
+  --color-luz-3: var(--luz-3);
+  --color-sello: var(--sello);
+  --color-exito-velo: var(--exito-velo);
+  --color-cristal: var(--cristal);
+  --color-esmeralda: var(--esmeralda);
+  --color-esmeralda-1: var(--esmeralda-1);
+  --color-esmeralda-3: var(--esmeralda-3);
+  /* El puente con el mundo de las piezas de terceros (beUI y el resto de ui/): habla el
+     vocabulario de shadcn (card, foreground, muted…), y aquí cada nombre se traduce a un
+     rol de la piel. Por eso una pieza de fuera vista ESME, no genérica: el color sigue
+     siendo decisión de la piel, que es lo que el test de «una sola piel» exige. */
+  --color-background: var(--fondo);
+  --color-foreground: var(--texto);
+  --color-card: var(--superficie-1);
+  --color-card-foreground: var(--texto);
+  --color-popover: var(--superficie-2);
+  --color-popover-foreground: var(--texto);
+  --color-muted: var(--superficie-2);
+  --color-muted-foreground: var(--texto-2);
+  --color-primary: var(--acento);
+  --color-primary-foreground: var(--sobre-acento);
+  --color-secondary: var(--superficie-3);
+  --color-secondary-foreground: var(--texto);
+  --color-accent: var(--acento-velo);
+  --color-accent-foreground: var(--acento);
+  --color-destructive: var(--peligro);
+  --color-destructive-foreground: var(--sobre-peligro);
+  --color-border: var(--linea);
+  --color-input: var(--linea);
+  --color-ring: var(--foco);
+  --color-sidebar: var(--superficie-1);
+  --color-sidebar-foreground: var(--texto);
+  --color-sidebar-primary: var(--acento);
+  --color-sidebar-primary-foreground: var(--sobre-acento);
+  --color-sidebar-accent: var(--superficie-2);
+  --color-sidebar-accent-foreground: var(--texto);
+  --color-sidebar-border: var(--linea);
+  --color-sidebar-ring: var(--foco);
+  /* Las piezas que traen su color por prop (el haz de luz, los degradados) leen de la piel: por eso
+     un haz de luz es esmeralda en la piel esmeralda y violeta en la de Neón Tokio, sin tocar la pieza. */
+  --color-haz: var(--luz);
+  --color-haz-2: var(--luz-2);
+  --color-haz-3: var(--luz-3);
+  --color-degradado-1: var(--acento);
+  --color-degradado-2: var(--info);
+  --color-degradado-3: var(--luz-3);
+  /* El resto del vocabulario de shadcn. Las 400+ piezas de beUI, MagicUI y las demás
+     librerías del catálogo hablan este idioma; si un nombre no está aquí, la pieza sale
+     sin color (heredando) en vez de con un color que no es de la piel. Por eso el catálogo
+     entero se puede usar sin que ninguna rompa la regla de «una sola piel». */
+  --color-popover-2: var(--superficie-2);
+  --color-muted-2: var(--superficie-3);
+  --color-chart-1: var(--acento);
+  --color-chart-2: var(--info);
+  --color-chart-3: var(--luz-2);
+  --color-chart-4: var(--luz-3);
+  --color-chart-5: var(--atencion);
+  --color-foreground-2: var(--texto-2);
+  --color-foreground-3: var(--texto-3);
+  --color-success: var(--exito);
+  --color-success-foreground: var(--sobre-acento);
+  --color-warning: var(--atencion);
+  --color-warning-foreground: var(--sobre-acento);
+  --color-info: var(--info);
+  --color-info-foreground: var(--sobre-acento);
+  --color-outline: var(--linea-fuerte);
+  --color-surface: var(--superficie-1);
+  --color-surface-2: var(--superficie-2);
+  --color-surface-3: var(--superficie-3);
+  --color-veil: var(--velo);
+  --color-veil-foreground: var(--sobre-velo);
+  --color-overlay: var(--acento-velo);
+  --color-highlight: var(--memoria);
+  --color-highlight-foreground: var(--sobre-acento);
+  --color-track: var(--linea);
+  --color-on: var(--acento);
+  --color-off: var(--linea-fuerte);
+  /* Los radios y las sombras también: una pieza de fuera con su propio radio rompe la forma. */
+  --radius-sm: calc(var(--forma-r1) * 0.5);
+  --radius-md: var(--forma-r2);
+  --radius-lg: var(--forma-r3);
+  --radius-xl: var(--forma-r4);
+  --radius-2xl: var(--forma-r4);
+  --radius-3xl: var(--forma-r4);
+  --radius-4xl: var(--forma-r4);
+  --shadow-sm: var(--sombra-flotante);
+  --shadow-md: var(--sombra-flotante);
+  --shadow-lg: var(--sombra-flotante);
+  --shadow-xl: var(--sombra-flotante);
+  --shadow-2xl: var(--sombra-flotante);
+  --font-display: var(--letra-titulos);
+  --font-sans: var(--letra-texto);
+  --font-mono: "JetBrains Mono Variable", "SF Mono", Menlo, Consolas, monospace;
+  --radius-1: var(--forma-r1);
+  --radius-2: var(--forma-r2);
+  --radius-3: var(--forma-r3);
+  --radius-4: var(--forma-r4);
+  /* La densidad de la piel manda sobre el espaciado: --spacing es la unidad de la que salen
+     todos los gap-* y p-* numéricos de Tailwind. Sin esto, cambiar la densidad no cambiaba nada. */
+  --spacing: var(--espaciado, 0.26rem);
+  --ease-salida: var(--curva, cubic-bezier(0.16, 1, 0.3, 1));   /* sigue al carácter de la piel */
+  --ease-muelle: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --shadow-flotante: var(--sombra-flotante);
+  --animate-late: late 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  @keyframes late { 0%, 100% { opacity: 1; transform: scale(1) } 50% { opacity: 0.35; transform: scale(0.7) } }
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite
+;
+  @keyframes marquee {
+  from {
+    transform: translateX(0);}
+  to {
+    transform: translateX(calc(-100% - var(--gap)));}}
+  @keyframes marquee-vertical {
+  from {
+    transform: translateY(0);}
+  to {
+    transform: translateY(calc(-100% - var(--gap)));}}}
+
+/* «Esmeralda» (Esme v3, 12-oct): el estilo por defecto. Azul marino profundo (nunca negro puro) y la luz esmeralda de Esme
+   (Esmeralda → «la querida»). Superficies precisas con líneas de 1 px; el color aparece donde hay vida. Contraste AA comprobado
+   en todos los pares con check_contrast.py. Las fichas de tinta (--papel, --tinta-*, --grafito, --luz*) las usa el dibujo de la
+   mente: aquí la tinta fresca es luz esmeralda y la vieja se apaga hacia un verde azulado. */
+:root, [data-theme="noche"] {
+  color-scheme: dark;
+  --esmeralda: #23d9b0; --esmeralda-1: #8af7e1; --esmeralda-3: #0fa587; --esmeralda-4: #075f52; --hielo: #9cc2ff;
+  --brillo: rgba(35, 217, 176, 0.35);
+  --papel: #05080f; --hoja: #0a0f1a; --tinta: #e9eef7; --tinta-fresca: #8af7e1; --tinta-vieja: #3f6f78; --grafito: #56627c;
+  --luz: #8af7e1; --luz-2: #7db4ff; --luz-3: #b39dff; --sello: #ff6b57;
+  --fondo: #05080f; --superficie-1: #0a0f1a; --superficie-2: #101726; --superficie-3: #172033;
+  --linea: #161e2e; --linea-fuerte: #2a3650;
+  --texto: #e9eef7; --texto-2: #a2aec6; --texto-3: #76839c;
+  --acento: #23d9b0; --sobre-acento: #04110d; --acento-velo: #0c2a26; --foco: #5eead0;
+  --memoria: #8af7e1; --memoria-velo: #0b2420; --atencion: #f5b556; --atencion-velo: #2a1f0e;
+  --peligro: #f2687e; --peligro-velo: #2b1119; --sobre-peligro: #1b0409; --info: #7db4ff; --exito: #2fd39a; --exito-velo: #0c251c;
+  --actividad-0: #0e1626; --actividad-1: #0e3b35; --actividad-2: #12695b; --actividad-3: #1fa585; --actividad-4: #5eead0;
+  --cristal: rgba(10, 15, 26, 0.72);
+  --sombra-flotante: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+[data-theme="dia"] {
+  color-scheme: light;
+  --esmeralda: #0b9e82; --esmeralda-1: #34d9b5; --esmeralda-3: #087f69; --esmeralda-4: #05594a; --hielo: #2f6fd6;
+  --brillo: rgba(11, 158, 130, 0.22);
+  --papel: #f4f6fa; --hoja: #ffffff; --tinta: #0a1222; --tinta-fresca: #0b8f76; --tinta-vieja: #8a97ab; --grafito: #7a879d;
+  --luz: #0b9e82; --luz-2: #2f6fd6; --luz-3: #6c4fd6; --sello: #d9452f;
+  --fondo: #f4f6fa; --superficie-1: #ffffff; --superficie-2: #f1f4f9; --superficie-3: #e6ebf3;
+  --linea: #e3e8f0; --linea-fuerte: #c3ccda;
+  --texto: #0a1222; --texto-2: #46536b; --texto-3: #5f6b82;
+  --acento: #087f69; --sobre-acento: #ffffff; --acento-velo: #e3f6f1; --foco: #0b9e82;
+  --memoria: #087f69; --memoria-velo: #e6f6f2; --atencion: #9a5b00; --atencion-velo: #fbf1dd;
+  --peligro: #c02648; --peligro-velo: #fce8ec; --sobre-peligro: #ffffff; --info: #2f5fb3; --exito: #0b8a5c; --exito-velo: #e2f5ec;
+  --actividad-0: #eef1f6; --actividad-1: #bfe9df; --actividad-2: #6fcfb8; --actividad-3: #1fa585; --actividad-4: #0b6f5d;
+  --cristal: rgba(255, 255, 255, 0.8);
+  --sombra-flotante: 0 24px 60px rgba(15, 25, 45, 0.12), 0 2px 8px rgba(15, 25, 45, 0.06);
+}
+
+/* «Grabado» (Tinta y Luz, 11-oct): el estilo anterior, que queda como tema que el usuario puede elegir. */
+[data-estilo="grabado"], [data-estilo="grabado"][data-theme="noche"] {
+  --papel: #08090d; --hoja: #0f1117; --tinta: #e8ebf0; --tinta-fresca: #dfe7f5; --tinta-vieja: #b89a74; --grafito: #6b717c;
+  --luz: #5ef0d4; --luz-2: #6cc6ff; --luz-3: #a68cff; --sello: #e85a43;
+  --fondo: var(--papel); --superficie-1: var(--hoja); --superficie-2: #161921; --superficie-3: #1d2029;
+  --linea: #1f222b; --linea-fuerte: #5d6370;
+  --texto: var(--tinta); --texto-2: #a4aab4; --texto-3: #7d838e;
+  --acento: #e8ebf0; --sobre-acento: #0b0c0f; --acento-velo: #191c24; --foco: #e8ebf0;
+  --memoria: #d6dce8; --memoria-velo: #161a22;
+}
+[data-estilo="grabado"][data-theme="dia"] {
+  --papel: #f3f3ef; --hoja: #fbfbf9; --tinta: #141a26; --tinta-fresca: #15233d; --tinta-vieja: #6e5235; --grafito: #7a7f89;
+  --luz: #077567; --luz-2: #1d6aa3; --luz-3: #5a48c2; --sello: #c2361e;
+  --fondo: var(--papel); --superficie-1: var(--hoja); --superficie-2: #eeeee9; --superficie-3: #e4e4de;
+  --linea: #e0e0d9; --linea-fuerte: #7f848f;
+  --texto: var(--tinta); --texto-2: #3f4653; --texto-3: #636974;
+  --acento: #141a26; --sobre-acento: #ffffff; --acento-velo: #e9e9e3; --foco: #141a26;
+  --memoria: #3f4654; --memoria-velo: #eceef2;
+}
+
+/* «Quartz» (Arlan Marat, escobado del FYP → arla6ka/skills): acero frío y producción, para agentes y herramientas.
+   Tinta azulado-gris profunda y la luz teal de laboratorio; los manes 250/290 abren la aurora. OKLCH libre (Chromium 111+). */
+[data-estilo="quartz"][data-theme="noche"] {
+  color-scheme: dark;
+  --esmeralda: oklch(84% 0.11 195); --esmeralda-1: oklch(90% 0.09 195); --esmeralda-3: oklch(70% 0.10 195); --esmeralda-4: oklch(50% 0.09 195); --hielo: oklch(72% 0.100 250);
+  --brillo: oklch(86% 0.120 195 / 0.35);
+  --papel: oklch(15% 0.014 262); --hoja: oklch(18.5% 0.016 262); --tinta: oklch(96.5% 0.006 250); --tinta-fresca: oklch(86% 0.120 195); --tinta-vieja: oklch(70% 0.040 215); --grafito: oklch(60% 0.015 262);
+  --luz: oklch(86% 0.120 195); --luz-2: oklch(72% 0.100 250); --luz-3: oklch(72% 0.110 290); --sello: oklch(65.2% 0.219 26);
+  --fondo: var(--papel); --superficie-1: var(--hoja); --superficie-2: oklch(23.5% 0.018 262); --superficie-3: oklch(27.5% 0.020 262);
+  --linea: oklch(25% 0.012 262); --linea-fuerte: oklch(38% 0.020 262);
+  --texto: var(--tinta); --texto-2: oklch(80% 0.012 250); --texto-3: oklch(66% 0.014 250);
+  --acento: oklch(80% 0.110 195); --sobre-acento: oklch(16% 0.012 262); --acento-velo: oklch(31% 0.060 195); --foco: oklch(84% 0.115 195);
+  --memoria: oklch(88% 0.055 195); --memoria-velo: oklch(30% 0.045 195);
+  --atencion: oklch(80% 0.130 68); --atencion-velo: oklch(31% 0.055 68);
+  --peligro: oklch(76% 0.140 26); --peligro-velo: oklch(29% 0.060 26);
+  --info: oklch(72% 0.100 250); --exito: oklch(78% 0.100 160); --exito-velo: oklch(31% 0.055 160);
+  --actividad-0: oklch(20% 0.012 262); --actividad-1: oklch(31% 0.060 195); --actividad-2: oklch(44% 0.095 195); --actividad-3: oklch(62% 0.110 195); --actividad-4: oklch(86% 0.120 195);
+  --cristal: oklch(16% 0.012 262 / 0.75);
+}
+[data-estilo="quartz"][data-theme="dia"] {
+  color-scheme: light;
+  --esmeralda: oklch(55% 0.095 195); --esmeralda-1: oklch(86% 0.120 195); --esmeralda-3: oklch(45% 0.085 195); --esmeralda-4: oklch(38% 0.075 195); --hielo: oklch(52% 0.150 250);
+  --brillo: oklch(60% 0.100 195 / 0.22);
+  --papel: oklch(99.1% 0.002 250); --hoja: oklch(99.7% 0.001 250); --tinta: oklch(20% 0.024 262); --tinta-fresca: oklch(48% 0.085 195); --tinta-vieja: oklch(58% 0.02 245); --grafito: oklch(52% 0.012 262);
+  --luz: oklch(60% 0.100 195); --luz-2: oklch(52% 0.150 250); --luz-3: oklch(54% 0.150 290); --sello: oklch(60% 0.210 27);
+  --fondo: var(--papel); --superficie-1: var(--hoja); --superficie-2: oklch(95.6% 0.004 255); --superficie-3: oklch(92.5% 0.005 258);
+  --linea: oklch(91% 0.004 258); --linea-fuerte: oklch(80% 0.012 260);
+  --texto: var(--tinta); --texto-2: oklch(38% 0.018 262); --texto-3: oklch(50% 0.012 262);
+  --acento: oklch(52% 0.090 195); --sobre-acento: oklch(99.5% 0.001 250); --acento-velo: oklch(96.5% 0.040 195); --foco: oklch(58% 0.095 195);
+  --memoria: oklch(50% 0.090 195); --memoria-velo: oklch(94.5% 0.035 195);
+  --atencion: oklch(49% 0.100 68); --atencion-velo: oklch(96% 0.028 68);
+  --peligro: oklch(51% 0.180 26); --peligro-velo: oklch(94.5% 0.027 26);
+  --info: oklch(52% 0.150 250); --exito: oklch(52% 0.090 160); --exito-velo: oklch(96% 0.035 160);
+  --actividad-0: oklch(93% 0.003 252); --actividad-1: oklch(89% 0.050 195); --actividad-2: oklch(72% 0.095 195); --actividad-3: oklch(60% 0.105 195); --actividad-4: oklch(45% 0.085 195);
+  --cristal: oklch(99.5% 0.001 250 / 0.82);
+}
+
+/* «Lime» (Arlan Marat, escobado del FYP → arla6ka/skills): cálido y luminoso, para consumir.
+   Papel crema y el acento lima fluorescente —solo donde hay vida; la aurora va azúcar: lima, mandarina, menta. */
+[data-estilo="lime"][data-theme="noche"] {
+  color-scheme: dark;
+  --esmeralda: #cad649; --esmeralda-1: #e4f222; --esmeralda-3: #a8b632; --esmeralda-4: #6a7400; --hielo: #6f9cc4;
+  --brillo: rgba(202, 214, 73, 0.30);
+  --papel: #0e0e0c; --hoja: #1a1a17; --tinta: #f4f3ee; --tinta-fresca: #cad649; --tinta-vieja: #9a9890; --grafito: #6b6a63;
+  --luz: #cad649; --luz-2: #ffb224; --luz-3: #6ee79b; --sello: #e5484d;
+  --fondo: var(--papel); --superficie-1: var(--hoja); --superficie-2: #262622; --superficie-3: #32322d;
+  --linea: #2e2e29; --linea-fuerte: #3f3f39;
+  --texto: #f4f3ee; --texto-2: #c9c7be; --texto-3: #9a9890;
+  --acento: #cad649; --sobre-acento: #0f0f0d; --acento-velo: #2b2e0c; --foco: #d6e262;
+  --memoria: #6ee79b; --memoria-velo: #12281a;
+  --atencion: #ffc85c; --atencion-velo: #2e2209;
+  --peligro: #e5484d; --peligro-velo: #2d1415;
+  --info: #7db4ff; --exito: #6ee79b; --exito-velo: #12281a;
+  --actividad-0: #1a1a17; --actividad-1: #2b2e0c; --actividad-2: #556300; --actividad-3: #a8b632; --actividad-4: #e4f222;
+  --cristal: rgba(20, 20, 18, 0.78);
+}
+[data-estilo="lime"][data-theme="dia"] {
+  color-scheme: light;
+  --esmeralda: #7c8700; --esmeralda-1: #e4f222; --esmeralda-3: #5e6a00; --esmeralda-4: #3f4700; --hielo: #3f7fb5;
+  --brillo: rgba(124, 135, 0, 0.22);
+  --papel: #f6f5f2; --hoja: #ffffff; --tinta: #0f0f0d; --tinta-fresca: #5e6a00; --tinta-vieja: #8a887f; --grafito: #7d7b73;
+  --luz: #7c8700; --luz-2: #c27a00; --luz-3: #1e8e4a; --sello: #b42323;
+  --fondo: var(--papel); --superficie-1: var(--hoja); --superficie-2: #efeeea; --superficie-3: #e6e4df;
+  --linea: #e6e4df; --linea-fuerte: #cfcdc6;
+  --texto: #0f0f0d; --texto-2: #4a4943; --texto-3: #6b6a63;
+  --acento: #7c8700; --sobre-acento: #ffffff; --acento-velo: #f5f9c4; --foco: #7c8700;
+  --memoria: #17703a; --memoria-velo: #e5f5ea;
+  --atencion: #8a5200; --atencion-velo: #fff3d6;
+  --peligro: #b42323; --peligro-velo: #fdebeb;
+  --info: #2f5fb3; --exito: #17703a; --exito-velo: #e5f5ea;
+  --actividad-0: #efeeea; --actividad-1: #ecf2c9; --actividad-2: #c3d211; --actividad-3: #7c8700; --actividad-4: #3f4700;
+  --cristal: rgba(255, 255, 255, 0.82);
+}
+
+/* La luz en degradado (los tres tonos de --luz), quieta. Antes giraba animando una variable en <html>: como las variables se
+   heredan, cada fotograma recalculaba el estilo de todo el documento (≈25 % de CPU en reposo y la memoria del motor creciendo
+   26 MB/s con la ventana tapada). La vida se anima con opacidad o transform, que van en el compositor y no tocan el estilo. */
+:root {
+  --velo: rgb(0 0 0 / 0.45); --sobre-velo: #ffffff;
+  --aurora: conic-gradient(from 210deg, var(--luz), var(--luz-2), var(--luz-3), var(--luz-2), var(--luz));
+  --aurora-lineal: linear-gradient(100deg, var(--luz), var(--luz-2) 55%, var(--luz-3));
+}
+
+/* Puente: los paneles antiguos adoptan los roles nuevos sin reescribirse todavía */
+:root, [data-theme] {
+  --bg: var(--fondo); --panel: var(--superficie-1); --panel-solid: var(--superficie-1);
+  --edge: var(--linea); --edge-strong: var(--linea-fuerte);
+  --ink: var(--texto); --ink-2: var(--texto-2); --ink-3: var(--texto-3);
+  --lum: var(--acento); --lum-soft: var(--acento-velo); --rose: var(--peligro); --amber: var(--atencion);
+  --font-ui: var(--font-sans); --font-display: var(--letra-titulos); --font-mono: "JetBrains Mono Variable", monospace;
+  --shadow: var(--sombra-flotante);
+}
+
+@layer base {
+  html, body, #root { height: 100%; margin: 0 }
+  body { background: var(--fondo); color: var(--texto); font-family: var(--font-sans); font-size: 14px; line-height: 21px; -webkit-font-smoothing: antialiased; overflow: hidden }
+  ::selection { background: var(--acento-velo); color: var(--texto) }
+  :focus-visible { outline: 2px solid var(--foco); outline-offset: 2px }
+  * { scrollbar-width: thin; scrollbar-color: var(--superficie-3) transparent }
+  button { cursor: pointer }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 1ms !important }
+}
+
+/* El Atlas dentro de Memoria (antes era el fondo a pantalla completa) */
+.atlas-contenida .atlas, .atlas-contenida .atlas-overlay, .atlas-contenida .atlas-empty { position: absolute }
+
+@keyframes aparecer { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+
+/* La barra superior es la barra de la ventana: se arrastra desde ella y deja sitio a los botones del sistema
+   (Window Controls Overlay en Windows y Linux, semáforos en macOS). En el navegador las env() no existen y queda 14px. */
+.barra-ventana {
+  -webkit-app-region: drag; app-region: drag;
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 14px);
+}
+.barra-ventana :is(button, a, input, select, textarea, label, kbd, [title], [role="button"], [role="menu"], [role="listbox"], [role="dialog"]) {
+  -webkit-app-region: no-drag; app-region: no-drag;
+}
+[data-plataforma="darwin"] .barra-ventana { padding-left: 86px }
+
+/* «Señal», el símbolo de Esme: líneas en blanco y negro; su impulso es aurora (lo pinta el componente). */
+
+/* Detalles de aurora */
+.aurora-texto { background: var(--aurora-lineal); -webkit-background-clip: text; background-clip: text; color: transparent }
+.aurora-borde, .aurora-foco { position: relative; isolation: isolate }
+.aurora-borde::before, .aurora-foco::before {
+  content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: var(--aurora); pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.aurora-foco::before { opacity: 0; transition: opacity 0.35s var(--ease-salida) }
+.aurora-foco:focus-within::before { opacity: 0.9 }
+
+/* El botón que arranca la obra (Empezar): un filo de luz cuando puede disparar,
+   se inflama al posar y cede un punto al apretar. Reposo y furia con la misma luz. */
+.cta-viva:not(:disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--luz) 24%, transparent), 0 1px 0 rgb(0 0 0 / 0.28);
+  transition: box-shadow 0.3s var(--ease-salida), transform 0.3s var(--ease-salida);
+}
+.cta-viva:not(:disabled):hover:not(:active) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--luz) 48%, transparent), 0 10px 30px -12px color-mix(in oklab, var(--luz) 55%, transparent);
+}
+.cta-viva:not(:disabled):active { transform: scale(0.985) }
+
+/* Cristal: superficies translúcidas sobre el fondo vivo, con un brillo interior de 1 px. */
+/* Hoja: papel apoyado sobre papel (de noche, hoja de tinta con un filo de luz casi invisible). Sin desenfoques. */
+.vidrio {
+  background: var(--hoja);
+  border-color: var(--linea);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--luz) 7%, transparent), 0 1px 0 rgb(0 0 0 / 0.35), 0 10px 28px -14px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dia"] .vidrio {
+  background: var(--hoja);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px rgb(20 24 32 / 0.05), 0 2px 3px rgb(20 24 32 / 0.04), 0 14px 30px -18px rgb(20 24 32 / 0.18);
+}
+.vidrio-fino { background: color-mix(in oklab, var(--papel) 86%, transparent) }
+/* Halo: la aurora asoma por el borde donde está el cursor (--mx/--my los escribe useHalos). */
+.halo { position: relative; isolation: isolate }
+.halo::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0;
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--luz) 70%, transparent), color-mix(in oklab, var(--luz-2) 40%, transparent) 40%, transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity 0.4s var(--ease-salida);
+}
+.halo:hover::after { opacity: 1 }
+
+/* Taller: la planta isométrica. Las caras de las máquinas van con la luz desde arriba a la izquierda. */
+@keyframes baliza { 0%, 100% { opacity: 1 } 50% { opacity: 0.25 } }
+@keyframes respirar { 0%, 100% { opacity: 0.55 } 50% { opacity: 1 } }
+@keyframes trazar { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes estampar { from { opacity: 0; transform: scale(1.15) } to { opacity: 1; transform: scale(1) } }
+@keyframes girar { to { transform: rotate(360deg) } }
+/* El Collapsible de Radix con su alto medido: se abre y se cierra sin saltos (lo usa el detalle de «Tus conexiones»). */
+@keyframes desplegar { from { height: 0; opacity: 0 } to { height: var(--radix-collapsible-content-height); opacity: 1 } }
+@keyframes plegar { from { height: var(--radix-collapsible-content-height); opacity: 1 } to { height: 0; opacity: 0 } }
+.planta-maquina { transition: transform 0.35s var(--ease-salida) }
+.planta-maquina:hover, .planta-maquina[data-resaltada="true"] { transform: translateY(-5px) }
+
+/* Código: los tonos de la aurora muy rebajados (Shiki con tema de variables). Contraste AA comprobado sobre superficie y diffs. */
+:root, [data-theme="noche"] {
+  --shiki-foreground: #c9ced6; --shiki-background: transparent; --shiki-token-keyword: #c4b5ff; --shiki-token-string: #94dcbc;
+  --shiki-token-string-expression: #94dcbc; --shiki-token-constant: #f3c48e; --shiki-token-function: #9cc7ff; --shiki-token-comment: #8b919d;
+  --shiki-token-parameter: #e3e6eb; --shiki-token-punctuation: #9aa0ab; --shiki-token-link: #9cc7ff;
+}
+[data-theme="dia"] {
+  --shiki-foreground: #2f343c; --shiki-token-keyword: #5b3fd0; --shiki-token-string: #17714e; --shiki-token-string-expression: #17714e;
+  --shiki-token-constant: #94540a; --shiki-token-function: #1f55b3; --shiki-token-comment: #5c626c; --shiki-token-parameter: #1b1e24;
+  --shiki-token-punctuation: #575d68; --shiki-token-link: #1f55b3;
+}
+
+/* Tinta y Luz: la selección es un trazo de tinta, no un degradado */
+.aurora-borde::before { background: var(--tinta); padding: 1.5px; opacity: 0.9 }
+
+/* La etiqueta flotante de la red de memoria (force-graph): una tira de papel con tinta, no una caja negra. */
+.red-tinta .float-tooltip-kap {
+  font: 12.5px/1.5 'Funnel Sans Variable', system-ui, sans-serif; color: var(--tinta); background: var(--hoja);
+  border: 1px solid var(--linea); border-radius: 6px; padding: 6px 10px; max-width: 280px;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.03), 0 8px 22px -12px rgb(0 0 0 / 0.35);
+}
+.red-tinta .float-tooltip-kap b { font-weight: 600 }
+.red-tinta-pista { color: var(--texto-3); font-size: 11.5px }
+
+/* Una hoja de la Ventana: papel apoyado sobre el papel de tu mente (borde de 1 px y sombra de papel, sin desenfoques). */
+/* Una hoja de Esme: cristal esmerilado sobre la escena viva (la escena respira a través de toda la app). Legible: la
+   hoja guarda el 80 % de su color, así el texto conserva su contraste. El filo atrapa la luz donde está tu cursor
+   (--mx/--my, una sola escucha para toda la app; ver shell/Luz.ts) como un cristal que gira hacia una lámpara.
+   Con «reducir transparencia» (del sistema o de la piel) vuelve a ser papel opaco. */
+@layer components {
+.hoja { position: relative; isolation: isolate; border-radius: 14px;
+  background: color-mix(in oklab, var(--hoja) 80%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6);
+  border: 1px solid color-mix(in oklab, var(--texto) 9%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 9%, transparent), inset 0 0 0 1px color-mix(in oklab, white 2%, transparent),
+    0 2px 4px -2px rgb(0 0 0 / 0.25), 0 30px 80px -30px rgb(0 0 0 / 0.65) }
+.hoja::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 1;
+  background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), color-mix(in oklab, var(--acento), white 35%), transparent 60%) fixed;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0.75; transition: opacity 0.3s }
+.hoja::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: linear-gradient(180deg, color-mix(in oklab, white 5%, transparent), transparent 22%) }
+@media (prefers-reduced-transparency: reduce) { .hoja { background: var(--hoja); backdrop-filter: none } }
+[data-transparencia="reducida"] .hoja { background: var(--hoja); backdrop-filter: none }
+[data-movimiento="nada"] .hoja::before { display: none }
+}
+
+/* La chispa esmeralda (marca/Chispa.tsx): dos facetas planas por esquirla, un filo de luz y el núcleo. Quieta en reposo; al
+   pensar gira despacio y el núcleo late; al recordar se encienden las esquirlas de los temas que usa. Todo es transform u
+   opacidad: nada recalcula el estilo de la página. */
+.chispa-clara { fill: var(--esmeralda-1); transition: fill 0.45s var(--ease-salida) }
+.chispa-oscura { fill: var(--esmeralda-3); transition: fill 0.45s var(--ease-salida) }
+.chispa-filo { fill: none; stroke: rgb(255 255 255 / 0.3); stroke-width: 0.006; stroke-linejoin: round }
+.chispa-astilla { fill: var(--esmeralda); opacity: 0.7 }
+.chispa-esquirla { transition: opacity 0.3s var(--ease-salida) }
+.chispa-esquirla[role=button] { cursor: pointer; outline: none }
+.chispa-esquirla[role=button]:hover .chispa-clara, .chispa-esquirla[role=button]:focus-visible .chispa-clara { fill: #fff }
+.chispa-esquirla[role=button]:focus-visible .chispa-oscura { fill: var(--esmeralda-1) }
+.chispa-esquirla[data-encendida=true] .chispa-clara { fill: #fff }
+.chispa-esquirla[data-encendida=true] .chispa-oscura { fill: var(--esmeralda-1) }
+.chispa[data-estado=pensando] .chispa-esquirlas { animation: chispa-giro 28s linear infinite; transform-box: view-box; transform-origin: 50% 50% }
+.chispa[data-estado=pensando] .chispa-halo, .chispa[data-estado=recordando] .chispa-halo { animation: respirar 2.4s ease-in-out infinite }
+.chispa-late { animation: chispa-latido 1.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center }
+@keyframes chispa-giro { to { transform: rotate(360deg) } }
+@keyframes chispa-latido { 50% { transform: scale(1.16); opacity: 0.85 } }
+
+/* Pieles (tinta/piel.ts): la letra y las formas son variables en vivo; estos son sus valores de casa. Una piel las cambia
+   desde el documento sin recompilar nada. */
+:root {
+  --letra-titulos: "Funnel Display Variable", "Helvetica Neue", Arial, sans-serif;
+  --letra-texto: "Funnel Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --forma-r1: 6px; --forma-r2: 10px; --forma-r3: 14px; --forma-r4: 22px;
+}
+/* Movimiento «nada»: ni animaciones ni transiciones en toda la app (y cero trabajo de más). */
+[data-movimiento="nada"] *, [data-movimiento="nada"] *::before, [data-movimiento="nada"] *::after {
+  animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important;
+}
+/* Fondo «resplandor»: luz quieta de la piel sobre su fondo; CSS puro, no gasta nada.
+   «nivel dios» (SaaS premium oscuro): la luz tiene que SE VERSE. Antes era un 15 % casi imperceptible
+   sobre un negro plano: la app se veía muerta. Ahora el resplandor tiene tres focos (el de la luz de la
+   piel, el hielo y el violeta de acento), un velo de ruido que rompe el banding del degradado y una
+   viñeta que hunde los bordes: el centro se ilumina, las esquinas se apagan. */
+.fondo-aurora {
+  background:
+    radial-gradient(1200px 820px at 72% 12%, color-mix(in oklab, var(--luz) 26%, transparent), transparent 64%),
+    radial-gradient(1000px 700px at 6% 96%, color-mix(in oklab, var(--luz-2) 20%, transparent), transparent 62%),
+    radial-gradient(760px 520px at 92% 88%, color-mix(in oklab, var(--luz-3) 14%, transparent), transparent 60%),
+    radial-gradient(1400px 900px at 50% 50%, transparent 38%, color-mix(in oklab, var(--fondo) 88%, transparent) 100%),
+    var(--fondo);
+}
+/* La grano que rompe el banding: sin esto, un degradado grande en un monitor de 8 bits se ve a bandas. */
+.fondo-aurora::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+/* La conversación: un brillo que recorre el texto mientras Esme trabaja, y su esfera que late mientras escribe. */
+@keyframes brillo { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+@keyframes latido { 50% { transform: scale(1.18); box-shadow: 0 0 26px 2px var(--acento) } }
+/* El muestrario de Apariencia: una pieza solo se mueve mientras la miras (el puntero encima o el foco). En reposo, en pausa. */
+[data-muestra="quieta"] *, [data-muestra="quieta"] *::before, [data-muestra="quieta"] *::after { animation-play-state: paused !important }
+@keyframes pulso-trabajo { 50% { box-shadow: 0 0 0 1px color-mix(in oklab, var(--acento), transparent 40%), 0 0 40px -6px var(--acento) } }
+
+/* Las superficies (pieza «superficie», tinta/piezas.ts): el vidrio líquido es solo una opción. Cada una cambia las hojas
+   (.hoja) y lo que flota (.flota: barra, navegación, compositor) en toda la app a la vez. */
+@layer components {
+  .flota { border-radius: inherit }
+  [data-superficie="esmerilado"] .hoja { background: color-mix(in oklab, var(--hoja) 62%, transparent); backdrop-filter: blur(44px) saturate(1.8) }
+  [data-superficie="esmerilado"] .flota { background: color-mix(in oklab, var(--superficie-1) 55%, transparent); backdrop-filter: blur(30px) saturate(1.7); border: 1px solid color-mix(in oklab, var(--texto) 12%, transparent) }
+  [data-superficie="papel"] .hoja, [data-superficie="papel"] .flota { background: var(--hoja); backdrop-filter: none; border: 1px solid var(--linea); box-shadow: 0 1px 0 rgb(0 0 0 / 0.05), 0 18px 40px -24px rgb(0 0 0 / 0.45) }
+  [data-superficie="papel"] .hoja::before { display: none }
+  [data-superficie="neon"] .hoja, [data-superficie="neon"] .flota { background: color-mix(in oklab, var(--fondo) 82%, transparent); backdrop-filter: blur(12px);
+    border: 1px solid var(--acento); box-shadow: 0 0 0 1px color-mix(in oklab, var(--acento), transparent 60%), 0 0 28px -6px var(--acento), inset 0 0 22px -12px var(--acento) }
+  [data-superficie="neon"] .hoja::before { opacity: 1 }
+  [data-superficie="clay"] .hoja, [data-superficie="clay"] .flota { background: var(--superficie-1); backdrop-filter: none; border: 0; border-radius: 26px;
+    box-shadow: inset 5px 5px 12px color-mix(in oklab, white 7%, transparent), inset -8px -8px 18px rgb(0 0 0 / 0.35), 0 20px 40px -18px rgb(0 0 0 / 0.6) }
+  [data-superficie="clay"] .hoja::before, [data-superficie="clay"] .hoja::after { display: none }
+  [data-superficie="brutal"] .hoja, [data-superficie="brutal"] .flota { background: var(--hoja); backdrop-filter: none; border: 2px solid var(--texto); border-radius: 6px; box-shadow: 6px 6px 0 var(--texto) }
+  [data-superficie="brutal"] .hoja::before, [data-superficie="brutal"] .hoja::after { display: none }
+}
+
+/* El Punto (marca/PuntoVista.tsx): Esme en trama de imprenta. Respira, se revuelve, sigue y llama; todo es transform u
+   opacidad, nada recalcula la página. La firma «Esme.» tiene letra fija: la piel cambia la app, no el nombre. */
+.firma { font-family: "Bodoni Moda Variable", "Bodoni Moda", Didot, serif; font-weight: 500; letter-spacing: -0.02em; line-height: 1 }
+.punto { display: inline-block; flex: none }
+.punto-cuerpo, .punto-muare, .punto-gota { transform-box: fill-box; transform-origin: center }
+.punto-cuerpo { transition: transform 0.5s var(--ease-salida) }
+/* en reposo, quieto (antes respiraba sin fin: 12 animaciones en la Tienda con la app quieta) */
+.punto[data-estado="pensando"] .punto-cuerpo { transform: scale(0.9) }
+.punto-muare { opacity: 0.4 }
+.punto[data-estado="pensando"] .punto-muare { animation: punto-revuelve 22s linear infinite }   /* el muaré solo se revuelve mientras piensa */
+.punto-seguido circle { animation: punto-sigue 1.6s ease-in-out infinite }
+.punto-seguido circle:nth-child(2) { animation-delay: 0.25s }
+.punto-gota { animation: punto-gota 0.9s var(--ease-salida) both }
+@keyframes punto-respira { 50% { transform: scale(1.035) } }
+@keyframes punto-revuelve { to { transform: rotate(360deg) } }
+@keyframes punto-sigue { 0%, 100% { opacity: 0.25 } 50% { opacity: 1 } }
+@keyframes punto-gota { from { transform: translate(-40%, 40%) scale(0.2); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .punto * { animation: none !important } }
+
+/* Superficie «tinta» (la de casa desde el 19-oct; docs/investigacion/vision-2026-10-18): el color sale del marco y va al
+   contenido. Hojas y lo que flota son papel opaco con una línea de 1 px: sin cristal, sin desenfoques, sin halos que siguen
+   al cursor. El fondo es una aguada quieta: la luz de la piel subiendo desde abajo y grano de papel (CSS puro, cero GPU). */
+@layer components {
+  [data-superficie="tinta"] .hoja, [data-superficie="tinta"] .flota { background: var(--hoja); -webkit-backdrop-filter: none; backdrop-filter: none;
+    border: 1px solid var(--linea); box-shadow: none }
+  [data-superficie="tinta"] .hoja::before, [data-superficie="tinta"] .hoja::after { display: none }
+}
+:root[data-superficie="tinta"] body {
+  background:
+    radial-gradient(120% 75% at 55% 120%, color-mix(in oklab, var(--acento) 11%, transparent), transparent 62%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
+    var(--fondo);
+}
+/* El Punto como punto final de una frase: sobre la línea base (el preflight pone vertical-align: middle a todo svg) y
+   bajado lo que mide su margen interior (0,3 de 2,6), para que el disco toque la línea como un punto de verdad. */
+.punto-final { vertical-align: baseline; transform: translateY(11.5%) }
+/* con la superficie «tinta», tampoco el halo que seguía al cursor por los bordes de las cajas */
+[data-superficie="tinta"] .halo::after { display: none }
+/* «Ventanal» (30-oct): la app vive en una ventana y el mundo pintado queda alrededor (tinta/paisaje.ts). Sin desenfoque:
+   un velo casi opaco del color de la piel deja intuir el paisaje detrás sin recalcular nada al pintar dentro. */
+.ventanal {
+  margin: 6px clamp(16px, 3.6vw, 64px) clamp(14px, 3vh, 34px);
+  border-radius: calc(var(--forma-r2, 12px) * 1.6);
+  background: color-mix(in oklab, var(--fondo) 88%, transparent);
+  border: 1px solid color-mix(in oklab, var(--texto) 12%, transparent);
+  box-shadow: 0 30px 80px -24px rgb(0 0 0 / 0.55), 0 1px 0 0 color-mix(in oklab, var(--texto) 8%, transparent) inset;
+}
+/* en el móvil la ventana ocupa toda la pantalla y el mundo se queda arriba, detrás de la barra */
+@media (max-width: 767px) { .ventanal { margin: 0; border-radius: calc(var(--forma-r2, 12px) * 1.6) calc(var(--forma-r2, 12px) * 1.6) 0 0; border-bottom: 0; } }

@@ -1,0 +1,60 @@
+{
+  "sucesiones": [
+    {
+      "vieja": {
+        "huella": "62304bfd9e441c73",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAWMd+6VJIBCckRb2ZcjZ/oEAv/upjD5OWPxR6Gm97yEE=\n-----END PUBLIC KEY-----\n"
+      },
+      "nueva": {
+        "huella": "d9978d32d1e71df0",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA/gL6os9AP7AvWiggqPO1aO2PXp9L+IsbJHDVnotAKas=\n-----END PUBLIC KEY-----\n"
+      },
+      "motivo": "demostración del kit: rotación una llave y la tienda sigue viva",
+      "fecha": "2026-10-20T04:22:14.006Z",
+      "firmaVieja": "a9qknY7cts4d22cPsf3B8WG5WVl5cMWGYuN51prEm/O20x3eIT+rSrOEdSwKMUykMQf9BaXG74m1NPw1+/QfCQ==",
+      "firmaNueva": "k/X+6RJbU23Ie7qk+0sdPN/hYZkeayZXI9g3UXwoUxZ+VGDj6CJP/dVVRAz8zeGQq7raZ+5myo0ox1hzro31DA=="
+    },
+    {
+      "vieja": {
+        "huella": "d9978d32d1e71df0",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA/gL6os9AP7AvWiggqPO1aO2PXp9L+IsbJHDVnotAKas=\n-----END PUBLIC KEY-----\n"
+      },
+      "nueva": {
+        "huella": "adaaf79999a7296f",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAkePUK6fQTkQ5Il5Wwq5W0Dtf99h8j1P8eY2z7X3p1rk=\n-----END PUBLIC KEY-----\n"
+      },
+      "motivo": "incidente: sospecha de fuga: probamos el pánico",
+      "fecha": "2026-10-20T04:32:52.031Z",
+      "firmaVieja": "nWFji87RIXtCh+LnMl32mzoHadEQCpaKjigZ6V6fcBS0nc+UCXc2vkW8ipkEu7Xp+jVYOiFCjitBO+VUxeQAAw==",
+      "firmaNueva": "BerdIZzunikXUQF6VY6pLfqBzcpCHXkLYvgWcNPaIgRhcHQLj9rv7OF+SJZOOiREL5R0TyfjWNzo8y+FT9ebBQ=="
+    },
+    {
+      "vieja": {
+        "huella": "adaaf79999a7296f",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAkePUK6fQTkQ5Il5Wwq5W0Dtf99h8j1P8eY2z7X3p1rk=\n-----END PUBLIC KEY-----\n"
+      },
+      "nueva": {
+        "huella": "76b0d2152bf7c3d9",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAgX6/fcCxS3XNflR01isjqUqU09kUlHjkcSqK3t6Qwy0=\n-----END PUBLIC KEY-----\n"
+      },
+      "motivo": "la llave con la que la CI firma las releases",
+      "fecha": "2026-10-20T21:43:48.892Z",
+      "firmaVieja": "z+xvFZCgrlTHftPVvecRGKzX1moZo1LAbrdYhwkkOlKbPknnEfyvFUxWIqZ1LweiH0dGGAmKZ68LaNOzhWEkAQ==",
+      "firmaNueva": "SGxZVmOcTxR/BK9d+XVcmfhCJqulOL3LC2ALMRT9v28usl8J7GJLG+6pjIWqyJTS70sGnGPjFFKtb3bgPGjPCQ=="
+    },
+    {
+      "vieja": {
+        "huella": "adaaf79999a7296f",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAkePUK6fQTkQ5Il5Wwq5W0Dtf99h8j1P8eY2z7X3p1rk=\n-----END PUBLIC KEY-----\n"
+      },
+      "nueva": {
+        "huella": "b85925e489b76cfc",
+        "pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAD+BSJZma6styJNRc2u6hYZ7IqH+Tmrqc/UTJXh7iplE=\n-----END PUBLIC KEY-----\n"
+      },
+      "motivo": "--ayuda",
+      "fecha": "2026-10-23T04:52:47.733Z",
+      "firmaVieja": "5jxk5HeCsVNFWukuwkC5SFm77Y31mHj09MLYCrNTC8QNmJV15bjJILdj3XulrxPAW0bMujl5ZIk6JfNfrhQGBg==",
+      "firmaNueva": "25K7C32nImV/1yJ5Rgn/kcamolhlrLL8W5IOO2judeL8n9rLFmgend5SHCbqOwKZXaETl7mo1NmsjYlTRMjpCQ=="
+    }
+  ]
+}

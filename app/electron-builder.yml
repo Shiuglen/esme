@@ -1,0 +1,65 @@
+# Las versiones de Esme (docs/superpowers/specs/2026-10-18-versiones.md). El cerebro de cada sistema se prepara antes con
+# `node scripts/preparar-cerebro.mjs <sistema>` y viaja como recurso en resources/cerebro.
+# La firma (docs/FIRMA.md): aquí solo lo que vale con firma y sin ella. Las credenciales de Windows y de Apple nunca van
+# en este fichero: el workflow de Versiones las pasa por la línea de órdenes solo cuando sus secretos existen.
+appId: app.esme.escritorio
+productName: Esme
+extraMetadata:
+  name: esme
+  productName: Esme
+copyright: © 2026 Esme
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - resources/**
+  # los permisos de macOS los lee electron-builder de resources/ al firmar; dentro de la app no pintan nada
+  - '!resources/entitlements.*.plist'
+  - package.json
+asarUnpack:
+  - resources/**
+extraResources:
+  - from: build/cerebro-${os}-${arch}
+    to: cerebro
+    filter: ["**/*"]
+npmRebuild: false
+# Las actualizaciones llegan del Faro (src/main/actualizar/actualizador.ts escribe su propio app-update.yml): la app no
+# lleva feed dentro ni hace falta latest.yml. Sin esto, electron-builder busca un GitHub donde publicar y, fuera de
+# Actions, se cae al final de la compilación («Cannot read properties of null (reading 'provider')»).
+publish: null
+linux:
+  target: [AppImage, deb]
+  category: Utility
+  icon: resources/esme.png
+  executableName: esme
+  synopsis: Tu mente y tu equipo de agentes, en tu ordenador
+  desktop:
+    entry:
+      StartupWMClass: esme
+deb:
+  depends: [libnotify4, libxtst6, libnss3]
+win:
+  target: [nsis]
+  icon: resources/esme.png
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+mac:
+  target: [dmg, zip]
+  category: public.app-category.productivity
+  icon: resources/esme.png
+  # Lo pide la notarización (y electron-builder ya lo pone por defecto). Los permisos, en resources/entitlements.mac*.plist.
+  # La notarización se enciende sola con APPLE_API_KEY/APPLE_API_KEY_ID/APPLE_API_ISSUER (o APPLE_ID/
+  # APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID) en el entorno; sin ellos se salta con un aviso y no rompe nada.
+  hardenedRuntime: true
+  # Del cerebro solo se firma el código: las .so, las .dylib y lo de python/bin. Lo demás (miles de datos binarios de
+  # Piper, numpy, onnxruntime…) no pasa por codesign. `node scripts/firma-mac.mjs build/cerebro-mac-<arq>` comprueba
+  # que esta regla deja firmar exactamente los Mach-O del cerebro preparado.
+  signIgnore:
+    - '/Contents/Resources/cerebro/(?!python/bin/[^/]+$)(?!.*\.(?:so|dylib)$)'
+  extendInfo:
+    NSMicrophoneUsageDescription: Esme usa el micrófono para oírte cuando le hablas. Lo que dices se procesa en tu ordenador.
+appImage:
+  artifactName: Esme-${version}-${arch}.${ext}
