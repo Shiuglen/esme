@@ -129,7 +129,7 @@ jobs:
         run: xvfb-run -a node scripts/primer-resultado.mjs dist/linux-unpacked/esme sin-carpeta
       - name: la captura de la pantalla, si no arrancó
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: arranque-captura
           path: ${{ runner.temp }}/humo.png
