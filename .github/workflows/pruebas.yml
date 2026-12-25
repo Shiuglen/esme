@@ -159,7 +159,7 @@ jobs:
       # La Lente (EmbeddingGemma ONNX, unos 316 MB) es el codificador por defecto y varias pruebas
       # arrancan una mente de verdad con ella. Se baja una vez y se guarda en la caché de Actions.
       - name: la Lente, de la caché
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/esme/modelos
           key: lente-embeddinggemma-300m-onnx-${{ hashFiles('daimon/modelos.py') }}
