@@ -76,7 +76,7 @@
     "electron-updater": "6.8.11",
     "esme-platform": "https://github.com/Shiuglen/esme-platform/releases/download/v0.2.0/esme-platform-0.2.0.tgz",
     "fflate": "^0.8.3",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^5.6.1",
     "lucide-react": "^1.55.0",
     "motion": "^14.1.0",
     "ollama-ai-provider-v2": "^4.0.1",
